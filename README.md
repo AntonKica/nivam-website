@@ -1,0 +1,2 @@
+- document regex should look like
+- `{pops_abbrev}{pops_volume}{round_code}{category_code}{competition_document_part?}{competition_document_type}{school_year}{hungarian?}.{extension}'`
