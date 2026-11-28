@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<title>Termínovník</title>
+<style>
+  body { font-family: Calibri, Arial, sans-serif; margin: 24px; }
+  h1 { font-size: 20pt; margin: 0; }
+  h2 { font-size: 13pt; margin: 4px 0 12px; }
+  table { border-collapse: collapse; }
+  th, td { border: 1px solid #000; padding: 2px 8px; font-size: 11pt; }
+  thead th { background: #d9d9d9; text-align: center; }
+  td.name { width: 320px; }
+  td.date { width: 160px; text-align: center; font-weight: bold; white-space: nowrap; }
+  tr.pos td { font-weight: bold; background: #f2f2f2; }
+</style>
+</head>
+<body>
+<h1>TERMÍNOVNÍK</h1>
+<h2>predmetových olympiád a súťaží v školskom roku 2026/2027</h2>
+<table>
+  <thead>
+    <tr>
+      <th class="name">Názov súťaže a kategória</th>
+      {% for r in rounds %}<th>{{ r.label }}</th>{% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for g in groups %}
+    <tr class="pos"><td colspan="{{ ncol }}">{{ g.title }}</td></tr>
+    {% for c in g.categories %}
+    <tr>
+      <td class="name">{{ c.label }}</td>
+      {% for cell in c.cells %}<td class="date">{{ cell }}</td>{% endfor %}
+    </tr>
+    {% endfor %}
+    {% endfor %}
+  </tbody>
+</table>
+</body>
+</html>
