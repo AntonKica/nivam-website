@@ -1,23 +1,23 @@
-code;human_code;name;abbrev;volume;category_list;activity_code
-bio;BiO;Biologická olympiáda;B;60;A,B,C,D,E,F;607
-cho;ChO;Chemická olympiáda;CH;62;A,B,C,D,EF;608
-do;DO;Dejepisná olympiáda;D;18;A,B,C,D,E,F;617
-fo;FO;Fyzikálna olympiáda;F;67;A,B,C,D,E,F,G;609
-go;GO;Geografická olympiáda;G;54;A,Z,E,F,G;616
-mo;MO;Matematická olympiáda;M;75;A,B,C,Z5,Z6,Z7,Z8,Z9;612
-oi;OI;Olympiáda v informatike;I;41;A,B;614
-oaj;OAJ;Olympiáda v anglickom jazyku;AJ;36;1A,1B,1C,2A,2B,2C1,2C2,2D;602
-ofj;OFJ;Olympiáda vo francúzskom jazyku;FJ;36;1A,1B,1C,2A,2B,2C;604
-onj;ONJ;Olympiáda v nemeckom jazyku;NJ;36;1A,1B,1C,2A,2B,2C,2D;603
-orj;ORJ;Olympiáda v ruskom jazyku ;RJ;36;1A,1B,1C,2A,2B,2C,2D;606
-osj;OŠJ;Olympiáda v španielskom jazyku;SJ;35;A,B,C,D;605
-osjl;OSJL;Olympiáda zo slovenského jazyka a literatúry;SL;18;A,B,C;601
-pyt;PYT;Pytagoriáda;P;47;P4,P5,P6,P7,P8;613
-to;TO;Technická olympiáda;TE;16;A,B;615
-tmf;TMF;Turnaj mladých fyzikov;T;34;SŠ;610
-olp;OĽP;Olympiáda ľudských práv;L;28;SŠ;618
-psr;PSR;Poznaj slovenskú reč;PS;46;1,2,3,4;646
-pmr;PMR;Pekná maďarská reč;PM;56;1,2,3,4;645
-ijso;IJSO;Olympiáda mladých vedcov;IJ;23;ZaSŠ;611
-pmrs;PMRS;Prečo mám rád slovenčinu, prečo mám rád Slovensko ;"";34;1,2A,2B,3,4;
-oui;OUI;Olympiáda v umelej inteligencii;UI;1;A;640
+code,human_code,name,abbrev,volume,activity_code
+bio,BiO,Biologická olympiáda,B,60,607
+cho,ChO,Chemická olympiáda,CH,62,608
+do,DO,Dejepisná olympiáda,D,18,617
+fo,FO,Fyzikálna olympiáda,F,67,609
+go,GO,Geografická olympiáda,G,54,616
+mo,MO,Matematická olympiáda,M,75,612
+oi,OI,Olympiáda v informatike,I,41,614
+oaj,OAJ,Olympiáda v anglickom jazyku,AJ,36,602
+ofj,OFJ,Olympiáda vo francúzskom jazyku,FJ,36,604
+onj,ONJ,Olympiáda v nemeckom jazyku,NJ,36,603
+orj,ORJ,Olympiáda v ruskom jazyku ,RJ,36,606
+osj,OŠJ,Olympiáda v španielskom jazyku,SJ,35,605
+osjl,OSJL,Olympiáda zo slovenského jazyka a literatúry,SL,18,601
+pyt,PYT,Pytagoriáda,P,47,613
+to,TO,Technická olympiáda,TE,16,615
+tmf,TMF,Turnaj mladých fyzikov,T,34,610
+olp,OĽP,Olympiáda ľudských práv,L,28,618
+psr,PSR,Poznaj slovenskú reč,PS,46,646
+pmr,PMR,Pekná maďarská reč,PM,56,645
+ijso,IJSO,Olympiáda mladých vedcov,IJ,23,611
+pmrs,PMRS,"Prečo mám rád slovenčinu, prečo mám rád Slovensko ",,34,
+oui,OUI,Olympiáda v umelej inteligencii,UI,1,640

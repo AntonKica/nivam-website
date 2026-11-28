@@ -1,0 +1,299 @@
+pos_code,round_code,category_code,cell_data
+mo,dk,A,do 1.12.2026
+mo,sk,A,8.12.2026
+mo,kk,A,12.1.2027
+mo,ck,A,14.-17.3.2027
+mo,dk,B,do 19.1.2027
+mo,sk,B,27.1.2027
+mo,kk,B,6.4.2027
+mo,dk,C,do 19.1.2027
+mo,sk,C,27.1.2027
+mo,kk,C,6.4.2027
+mo,dk,Z5,do 13.11./11.12.2026
+mo,ok,Z5,26.1.2027
+mo,dk,Z6,do 15.1./12.2.2027
+mo,ok,Z6,31.3.2027
+mo,dk,Z7,do 15.1./12.2.2027
+mo,ok,Z7,31.3.2027
+mo,dk,Z8,do 15.1./12.2.2027
+mo,ok,Z8,31.3.2027
+mo,dk,Z9,do 13.11./11.12.2026
+mo,ok,Z9,26.1.2027
+mo,kk,Z9,23.3.2027
+fo,dk,A,do 11.1.2027
+fo,kk,A,10.2.2027
+fo,ck,A,8.-11.4.2027
+fo,dk,B,do 23.4.2027
+fo,kk,B,12.5.2027
+fo,dk,C,do 23.4.2027
+fo,kk,C,12.5.2027
+fo,dk,D,do 23.4.2027
+fo,kk,D,12.5.2027
+fo,dk,E,do 12.2.2027
+fo,ok,E,10.3.2027
+fo,kk,E,15.4.2027
+fo,dk,F,do 12.2.2027
+fo,ok,F,10.3.2027
+fo,dk,G,do 23.4.2027
+fo,ok,G,17.-21.5.2027
+cho,dk,A,do 27.11.2026
+cho,sk,A,4.12.2026
+cho,kk,A,20.-21.1.2027
+cho,ck,A,3.-6.3.2027
+cho,dk,B,do 12.2.2027
+cho,sk,B,12.3.2027
+cho,kk,B,8.4.2027
+cho,dk,C,do 26.3.2027
+cho,sk,C,16.4.2027
+cho,kk,C,13.5.2027
+cho,dk,D,do 29.1.2027
+cho,sk,D,5.2.2027
+cho,ok,D,11.3.2027
+cho,kk,D,22.4.2027
+cho,dk,EF,do 11.12.2026
+cho,sk,EF,28.-29.1.2027
+cho,ck,EF,3.-6.3.2027
+bio,sk,A,9.12.2026
+bio,kk,A,4.2.2027
+bio,ck,A,19.-21.3./16.-18.4.2027
+bio,sk,B,10.12.2026
+bio,kk,B,5.2.2027
+bio,ck,B,19.-21.3./16.-18.4.2027
+bio,sk,C,12.1.2027
+bio,ok,C,10.2.2027
+bio,kk,C,12.3.2027
+bio,ck,C,16.-18.4.2027
+bio,sk,D,23.3.2027
+bio,ok,D,28.4.2027
+bio,sk,E,19.1.2027
+bio,ok,E,8.4.2027
+bio,kk,E,6.5.2027
+bio,ck,E,4.-5.6.2027
+bio,sk,F,do 9.4.2027
+bio,ok,F,13.5.2027
+pmr,sk,I,do 22.1.2027
+pmr,ok,I,do 19.2.2027
+pmr,kk,I,do 19.3.2027
+pmr,ck,I,14.-16.4.2027
+pmr,sk,II,do 22.1.2027
+pmr,ok,II,do 19.2.2027
+pmr,kk,II,do 19.3.2027
+pmr,ck,II,14.-16.4.2027
+pmr,sk,III,do 22.1.2027
+pmr,kk,III,do 19.3.2027
+pmr,ck,III,14.-16.4.2027
+pmr,sk,IV,do 22.1.2027
+pmr,kk,IV,do 19.3.2027
+pmr,ck,IV,14.-16.4.2027
+go,sk,A,do 28.1.2027
+go,kk,A,2.4.2027
+go,ck,A,23.-25.4.2027
+go,sk,Z,28.1.2027
+go,kk,Z,2.4.2027
+go,ck,Z,23.-25.4.2027
+go,sk,E,13.1.2027
+go,ok,E,19.3.2027
+go,kk,E,23.4.2027
+go,ck,E,14.-15.5.2027
+go,sk,F,13.1.2027
+go,ok,F,19.3.2027
+go,kk,F,23.4.2027
+go,sk,G,13.1.2027
+go,ok,G,19.3.2027
+orj,sk,A1,do 27.11.2026
+orj,kk,A1,12.2.2027
+orj,ck,A1,2.-3.4.2027
+orj,sk,A2,do 27.11.2026
+orj,kk,A2,12.2.2027
+orj,ck,A2,2.-3.4.2027
+orj,sk,A3,do 27.11.2026
+orj,kk,A3,12.2.2027
+orj,ck,A3,2.-3.4.2027
+orj,sk,B1,do 27.11.2026
+orj,kk,B1,12.2.2027
+orj,ck,B1,2.-3.4.2027
+orj,sk,B2,do 27.11.2026
+orj,kk,B2,12.2.2027
+orj,ck,B2,2.-3.4.2027
+orj,sk,B3,do 27.11.2026
+orj,kk,B3,12.2.2027
+orj,ck,B3,2.-3.4.2027
+orj,sk,B4,do 27.11.2026
+orj,kk,B4,12.2.2027
+orj,ck,B4,2.-3.4.2027
+pyt,sk,P4,8.12.2026
+pyt,ok,P4,13.4.2027
+pyt,sk,P5,8.12.2026
+pyt,ok,P5,13.4.2027
+pyt,sk,P6,9.12.2026
+pyt,ok,P6,14.4.2027
+pyt,ck,P6,8.-9.6.2027
+pyt,sk,P7,9.12.2026
+pyt,ok,P7,14.4.2027
+pyt,ck,P7,8.-9.6.2027
+pyt,sk,P8,9.12.2026
+pyt,ok,P8,14.4.2027
+pyt,ck,P8,8.-9.6.2027
+psr,sk,1,do 12.2.2027
+psr,ok,1,10.3.2027
+psr,kk,1,21.4.2027
+psr,ck,1,9.-11.6.2027
+psr,sk,2,do 12.2.2027
+psr,ok,2,10.3.2027
+psr,kk,2,21.4.2027
+psr,ck,2,9.-11.6.2027
+psr,sk,3,do 12.2.2027
+psr,ok,3,10.3.2027
+psr,kk,3,21.4.2027
+psr,ck,3,9.-11.6.2027
+psr,sk,4,do 12.2.2027
+psr,kk,4,21.4.2027
+psr,ck,4,9.-11.6.2027
+oi,dk,A,do 15.11.2026
+oi,kk,A,19.1.2027
+oi,ck,A,17.-20.3.2027
+oi,dk,B,do 30.11.2026
+oi,kk,B,19.1.2027
+oaj,sk,1A,do 4.12.2026
+oaj,ok,1A,25.1.2027
+oaj,kk,1A,15.3.2027
+oaj,ck,1A,25.-26.4.2027
+oaj,sk,1B,do 4.12.2026
+oaj,ok,1B,25.1.2027
+oaj,kk,1B,15.3.2027
+oaj,ck,1B,25.-26.4.2027
+oaj,sk,1C,do 4.12.2026
+oaj,kk,1C,15.3.2027
+oaj,ck,1C,25.-26.4.2027
+oaj,sk,2A,do 4.12.2026
+oaj,ok,2A,25.1.2027
+oaj,kk,2A,15.3.2027
+oaj,ck,2A,25.-26.4.2027
+oaj,sk,2B,do 4.12.2026
+oaj,ok,2B,25.1.2027
+oaj,kk,2B,15.3.2027
+oaj,ck,2B,25.-26.4.2027
+oaj,sk,2C2,do 4.12.2026
+oaj,ok,2C2,25.1.2027
+oaj,kk,2C2,15.3.2027
+oaj,ck,2C2,25.-26.4.2027
+oaj,sk,2D,do 4.12.2026
+oaj,ok,2D,25.1.2027
+oaj,kk,2D,15.3.2027
+oaj,ck,2D,25.-26.4.2027
+oaj,sk,2C1,do 4.12.2026
+oaj,kk,2C1,15.3.2027
+oaj,ck,2C1,25.-26.4.2027
+onj,sk,1A,do 4.12.2026
+onj,ok,1A,14.1.2027
+onj,kk,1A,11.2.2027
+onj,ck,1A,18.-19.3.2027
+onj,sk,1B,do 4.12.2026
+onj,ok,1B,14.1.2027
+onj,kk,1B,11.2.2027
+onj,ck,1B,18.-19.3.2027
+onj,sk,1C,do 4.12.2026
+onj,kk,1C,11.2.2027
+onj,ck,1C,18.-19.3.2027
+onj,sk,2A,do 4.12.2026
+onj,ok,2A,14.1.2027
+onj,kk,2A,11.2.2027
+onj,ck,2A,18.-19.3.2027
+onj,sk,2B,do 4.12.2026
+onj,ok,2B,14.1.2027
+onj,kk,2B,11.2.2027
+onj,ck,2B,18.-19.3.2027
+onj,sk,2D,do 4.12.2026
+onj,ok,2D,14.1.2027
+onj,kk,2D,11.2.2027
+onj,ck,2D,18.-19.3.2027
+onj,sk,2C,do 4.12.2026
+onj,kk,2C,11.2.2027
+onj,ck,2C,18.-19.3.2027
+ofj,sk,1A,do 11.12.2026
+ofj,kk,1A,22.1.2027
+ofj,ck,1A,26.-27.4.2027
+ofj,sk,1B,do 11.12.2026
+ofj,kk,1B,22.1.2027
+ofj,ck,1B,26.-27.4.2027
+ofj,sk,1C,do 11.12.2026
+ofj,kk,1C,22.1.2027
+ofj,ck,1C,26.-27.4.2027
+ofj,sk,2A,do 11.12.2026
+ofj,kk,2A,22.1.2027
+ofj,ck,2A,26.-27.4.2027
+ofj,sk,2B,do 11.12.2026
+ofj,kk,2B,22.1.2027
+ofj,ck,2B,26.-27.4.2027
+ofj,sk,2C,do 11.12.2026
+ofj,kk,2C,22.1.2027
+ofj,ck,2C,26.-27.4.2027
+osj,sk,A,do 11.12.2026
+osj,kk,A,8.2.2027
+osj,ck,A,17.-18.3.2027
+osj,sk,B,do 11.12.2026
+osj,kk,B,8.2.2027
+osj,ck,B,17.-18.3.2027
+osj,sk,C,do 11.12.2026
+osj,kk,C,8.2.2027
+osj,ck,C,17.-18.3.2027
+osj,sk,D,do 11.12.2026
+osj,kk,D,8.2.2027
+osj,ck,D,17.-18.3.2027
+pmrs,sk,1,do 31.1.2027
+pmrs,ck,1,3.6.2027
+pmrs,sk,2A,do 31.1.2027
+pmrs,ck,2A,3.6.2027
+pmrs,sk,2B,do 31.1.2027
+pmrs,ck,2B,3.6.2027
+pmrs,sk,3,do 31.1.2027
+pmrs,ck,3,3.6.2027
+pmrs,sk,4,do 31.1.2027
+pmrs,ck,4,3.6.2027
+tmf,kk,SŠ,3.2.2027
+tmf,ck,SŠ,4.-7.4.2027
+olp,sk,SŠ,do 11.12.2026
+olp,kk,SŠ,4.2.2027
+olp,ck,SŠ,13.-15.4.2027
+ijso,sk,ZaSŠ,9.3.2027
+ijso,kk,ZaSŠ,20.4.2027
+ijso,ck,ZaSŠ,31.5.-4.6.2027
+do,sk,A,do 10.2.2027
+do,kk,A,7.4.2027
+do,ck,A,11.-13.5.2027
+do,sk,B,do 10.2.2027
+do,kk,B,7.4.2027
+do,ck,B,11.-13.5.2027
+do,sk,C,do 11.12.2026
+do,ok,C,4.2.2027
+do,kk,C,7.4.2027
+do,ck,C,11.-13.5.2027
+do,sk,D,do 11.12.2026
+do,ok,D,4.2.2027
+do,kk,D,7.4.2027
+do,ck,D,11.-13.5.2027
+do,sk,E,do 11.12.2026
+do,ok,E,4.2.2027
+do,kk,E,7.4.2027
+do,sk,F,do 11.12.2026
+do,ok,F,4.2.2027
+osjl,sk,A,do 11.12.2026
+osjl,kk,A,9.2.2027
+osjl,ck,A,18.-19.4.2027
+osjl,sk,B,do 11.12.2026
+osjl,kk,B,9.2.2027
+osjl,ck,B,18.-19.4.2027
+osjl,sk,C,do 16.10.2026
+osjl,ok,C,13.11.2026
+osjl,kk,C,9.2.2027
+osjl,ck,C,18.-19.4.2027
+to,sk,A,8.10.2026
+to,ok,A,24.11.2026
+to,kk,A,3.2.2027
+to,ck,A,6.-7.5.2027
+to,sk,B,8.10.2026
+to,ok,B,24.11.2026
+to,kk,B,3.2.2027
+oui,dk,A,do 10. 1. 2027
+oui,kk,A,12.2.2027
+oui,ck,A,29.4.-1.5.2027
