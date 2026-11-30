@@ -32,8 +32,8 @@ create table pos_round_category (
     pos_code      text    not null references pos (code),
     round_code    text    not null references round (code),
     category_code text    not null,
-    starts_on     text    not null,
-    ends_on       text,
+    starts_on     date    not null,
+    ends_on       date,
     is_do         integer not null check (is_do in (0, 1)),
     has_mtz       integer not null check (has_mtz in (0, 1)),
     primary key (pos_code, round_code, category_code)

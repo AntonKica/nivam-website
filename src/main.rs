@@ -5,9 +5,70 @@ use axum::{
     routing::get,
     Router,
 };
+use chrono::{NaiveDate, NaiveDateTime};
 use serde::Serialize;
-use sqlx::sqlite::SqlitePool;
+use sqlx::error::BoxDynError;
+use sqlx::sqlite::{SqlitePool, SqliteTypeInfo, SqliteValueRef};
+use sqlx::{Decode, Type};
 use tera::{Context, Tera};
+
+/// Date stored in sqlite as "D.M.YYYY" text (date column affinity).
+#[derive(Debug, Clone)]
+struct Date(NaiveDate);
+
+impl Date {
+    fn fmt(&self) -> String {
+        self.0.format("%-d.%-m.%Y").to_string()
+    }
+}
+
+impl<'r> Decode<'r, sqlx::Sqlite> for Date {
+    fn decode(value: SqliteValueRef<'r>) -> Result<Self, BoxDynError> {
+        let s = <&str as Decode<sqlx::Sqlite>>::decode(value)?;
+        Ok(Date(NaiveDate::parse_from_str(s, "%d.%m.%Y")?))
+    }
+}
+
+impl Type<sqlx::Sqlite> for Date {
+    fn type_info() -> SqliteTypeInfo {
+        <String as Type<sqlx::Sqlite>>::type_info()
+    }
+}
+
+/// Timestamp stored in sqlite as text; rendered localized (sk-SK).
+#[derive(Debug, Clone)]
+struct Timestamp(NaiveDateTime);
+
+impl Timestamp {
+    fn fmt(&self) -> String {
+        use chrono::format::Locale;
+        self.0.and_utc().format_localized("%c", Locale::sk_SK).to_string()
+    }
+}
+
+impl<'r> Decode<'r, sqlx::Sqlite> for Timestamp {
+    fn decode(value: SqliteValueRef<'r>) -> Result<Self, BoxDynError> {
+        let s = <&str as Decode<sqlx::Sqlite>>::decode(value)?;
+        let dt = NaiveDateTime::parse_from_str(s, "%d.%m.%Y %H:%M:%S")
+            .or_else(|_| NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S"))
+            .or_else(|_| NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S"))
+            .or_else(|_| {
+                NaiveDate::parse_from_str(s, "%d.%m.%Y")
+                    .map(|d| d.and_hms_opt(0, 0, 0).unwrap())
+            })
+            .or_else(|_| {
+                NaiveDate::parse_from_str(s, "%Y-%m-%d")
+                    .map(|d| d.and_hms_opt(0, 0, 0).unwrap())
+            })?;
+        Ok(Timestamp(dt))
+    }
+}
+
+impl Type<sqlx::Sqlite> for Timestamp {
+    fn type_info() -> SqliteTypeInfo {
+        <String as Type<sqlx::Sqlite>>::type_info()
+    }
+}
 
 #[derive(sqlx::FromRow)]
 struct Pos {
@@ -27,15 +88,23 @@ struct Prc {
     pos_code: String,
     round_code: String,
     category_code: String,
-    starts_on: String,
-    ends_on: Option<String>,
+    starts_on: Date,
+    ends_on: Option<Date>,
     is_do: i64,
+}
+
+#[derive(sqlx::FromRow)]
+struct Submission {
+    received_on: Date,
+    distributed_on: Option<Date>,
+    updated_on: Timestamp,
 }
 
 #[derive(Serialize)]
 struct Cell {
     text: String,
     href: String,
+    done: bool,
 }
 
 #[derive(Serialize)]
@@ -57,17 +126,18 @@ struct AppState {
 }
 
 fn cell_text(p: &Prc) -> String {
-    let end = p.ends_on.as_deref().unwrap_or("");
+    let start = p.starts_on.fmt();
+    let end = p.ends_on.as_ref().map(|d| d.fmt()).unwrap_or_default();
     if p.is_do == 1 {
         if end.is_empty() {
-            format!("do {}", p.starts_on)
+            format!("do {start}")
         } else {
-            format!("do {}/{}", p.starts_on, end)
+            format!("do {start}/{end}")
         }
     } else if !end.is_empty() {
-        format!("{}–{}", p.starts_on, end)
+        format!("{start}–{end}")
     } else {
-        p.starts_on.clone()
+        start
     }
 }
 
@@ -104,6 +174,16 @@ async fn terminovnik(State(state): State<AppState>) -> Html<String> {
     .await
     .unwrap();
 
+    let submissions: std::collections::HashSet<(String, String, String)> =
+        sqlx::query_as::<_, (String, String, String)>(
+            "select pos_code, round_code, category_code from round_document_submission",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+        .into_iter()
+        .collect();
+
     let round_heads: Vec<RoundHead> = rounds
         .into_iter()
         .map(|(code, name)| RoundHead {
@@ -137,10 +217,13 @@ async fn terminovnik(State(state): State<AppState>) -> Html<String> {
                                 "/podklady/{}/{}/{}",
                                 pos.code, r.code, p.category_code
                             ),
+                            done: submissions
+                                .contains(&(pos.code.clone(), r.code.clone(), p.category_code.clone())),
                         },
                         None => Cell {
                             text: String::new(),
                             href: String::new(),
+                            done: false,
                         },
                     }
                 })
@@ -179,10 +262,55 @@ async fn podklady(
         .await
         .unwrap()
         .ok_or(StatusCode::NOT_FOUND)?;
+    let prc = sqlx::query_as::<_, Prc>(
+        "select pos_code, round_code, category_code, starts_on, ends_on, is_do \
+         from pos_round_category \
+         where pos_code = ? and round_code = ? and category_code = ?",
+    )
+    .bind(&pos_code)
+    .bind(&pos_round)
+    .bind(&pos_category)
+    .fetch_optional(&state.pool)
+    .await
+    .unwrap();
+
+    let sub = sqlx::query_as::<_, Submission>(
+        "select received_on, distributed_on, updated_on from round_document_submission \
+         where pos_code = ? and round_code = ? and category_code = ?",
+    )
+    .bind(&pos_code)
+    .bind(&pos_round)
+    .bind(&pos_category)
+    .fetch_optional(&state.pool)
+    .await
+    .unwrap();
+
+    let dash = || "-".to_string();
+    let (submitted, distributed, updated) = match &sub {
+        Some(s) => (
+            s.received_on.fmt(),
+            s.distributed_on.as_ref().map(|d| d.fmt()).unwrap_or_else(dash),
+            s.updated_on.fmt(),
+        ),
+        None => (dash(), dash(), dash()),
+    };
+
+    let termin = match &prc {
+        Some(p) => match &p.ends_on {
+            Some(e) => format!("Termín: {} - {}", p.starts_on.fmt(), e.fmt()),
+            None => format!("Termín: {}", p.starts_on.fmt()),
+        },
+        None => String::new(),
+    };
+    let termin_html = if termin.is_empty() {
+        String::new()
+    } else {
+        format!("<p>{termin}</p>\n")
+    };
 
     let title = format!("{} – {}. ročník", pos.name, pos.volume);
     let html = format!(
-        "<!DOCTYPE html>\n<html lang=\"sk\">\n<head><meta charset=\"utf-8\"><title>{title}</title></head>\n<body>\n<h1>{title}</h1>\n<p>Kolo: {}</p>\n<p>Kategória: {}</p>\n</body>\n</html>\n",
+        "<!DOCTYPE html>\n<html lang=\"sk\">\n<head><meta charset=\"utf-8\"><title>{title}</title></head>\n<body>\n<h1>{title}</h1>\n<p>Kolo: {}</p>\n<p>Kategória: {}</p>\n{termin_html}<h2>Aktuálny stav</h2>\n<p>Odovzdané: {submitted}</p>\n<p>Distribuované: {distributed}</p>\n<p>Posledná zmena: {updated}</p>\n</body>\n</html>\n",
         round.0, pos_category
     );
     Ok(Html(html))
