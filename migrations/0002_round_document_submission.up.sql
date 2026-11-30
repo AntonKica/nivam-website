@@ -1,4 +1,4 @@
-create table round_document_submission (
+create table round_category_submission_info (
     pos_code      text    not null,
     round_code    text    not null,
     category_code text    not null,
@@ -7,4 +7,18 @@ create table round_document_submission (
     distributed_on     date    null,
     primary key (pos_code, round_code, category_code)
     foreign key (pos_code, round_code, category_code) references pos_round_category(pos_code, round_code, category_code)
+);
+
+create table round_document_submission (
+    pos_code         text not null,
+    round_code       text not null,
+    category_code    text not null,
+    document_part    text not null references competition_document_part (code),
+    document_type    text not null references competition_document_type (code),
+    document_ext     text not null,
+    translation_code text not null,
+    last_updated     text not null,
+    primary key (pos_code, round_code, category_code, document_part, document_type, document_ext, translation_code),
+    foreign key (pos_code, round_code, category_code)
+        references pos_round_category (pos_code, round_code, category_code)
 );

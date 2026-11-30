@@ -176,7 +176,7 @@ async fn terminovnik(State(state): State<AppState>) -> Html<String> {
 
     let submissions: std::collections::HashSet<(String, String, String)> =
         sqlx::query_as::<_, (String, String, String)>(
-            "select pos_code, round_code, category_code from round_document_submission",
+            "select pos_code, round_code, category_code from round_category_submission_info",
         )
         .fetch_all(&pool)
         .await
@@ -275,7 +275,7 @@ async fn podklady(
     .unwrap();
 
     let sub = sqlx::query_as::<_, Submission>(
-        "select received_on, distributed_on, updated_on from round_document_submission \
+        "select received_on, distributed_on, updated_on from round_category_submission_info \
          where pos_code = ? and round_code = ? and category_code = ?",
     )
     .bind(&pos_code)
