@@ -1,6 +1,17 @@
 -- 0001_create_enums.up.sql (SQLite dialect)
 -- Lookup tables for enums/pos_enum.csv, enums/round_enum.csv,
--- enums/pos_round_category.csv.
+-- enums/pos_round_category.csv, enums/competition_document_part_enum.csv,
+-- enums/competition_document_type_enum.csv.
+
+create table competition_document_part (
+    code text primary key,
+    name text not null unique
+);
+
+create table competition_document_type (
+    code text primary key,
+    name text not null unique
+);
 
 create table pos (
     code          text primary key,
