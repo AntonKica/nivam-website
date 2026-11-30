@@ -1,4 +1,10 @@
-use axum::{extract::State, response::Html, routing::get, Router};
+use axum::{
+    extract::{Path, State},
+    http::StatusCode,
+    response::Html,
+    routing::get,
+    Router,
+};
 use serde::Serialize;
 use sqlx::sqlite::SqlitePool;
 use tera::{Context, Tera};
@@ -7,7 +13,7 @@ use tera::{Context, Tera};
 struct Pos {
     code: String,
     name: String,
-    volume: Option<i64>,
+    volume: i64,
 }
 
 #[derive(Serialize)]
@@ -27,9 +33,15 @@ struct Prc {
 }
 
 #[derive(Serialize)]
+struct Cell {
+    text: String,
+    href: String,
+}
+
+#[derive(Serialize)]
 struct CategoryRow {
     label: String,
-    cells: Vec<String>,
+    cells: Vec<Cell>,
 }
 
 #[derive(Serialize)]
@@ -102,10 +114,7 @@ async fn terminovnik(State(state): State<AppState>) -> Html<String> {
 
     let mut groups = Vec::new();
     for pos in poses {
-        let title = match pos.volume {
-            Some(v) => format!("{} – {}. ročník", pos.name, v + 1),
-            None => pos.name.clone(),
-        };
+        let title = format!("{} – {}. ročník", pos.name, pos.volume);
         let mut cats: Vec<&Prc> = prcs.iter().filter(|p| p.pos_code == pos.code).collect();
         cats.sort_by(|a, b| a.category_code.cmp(&b.category_code));
         let mut categories = Vec::new();
@@ -117,14 +126,23 @@ async fn terminovnik(State(state): State<AppState>) -> Html<String> {
             let cells = round_heads
                 .iter()
                 .map(|r| {
-                    prcs.iter()
-                        .find(|x| {
-                            x.pos_code == pos.code
-                                && x.round_code == r.code
-                                && x.category_code == p.category_code
-                        })
-                        .map(cell_text)
-                        .unwrap_or_default()
+                    match prcs.iter().find(|x| {
+                        x.pos_code == pos.code
+                            && x.round_code == r.code
+                            && x.category_code == p.category_code
+                    }) {
+                        Some(x) => Cell {
+                            text: cell_text(x),
+                            href: format!(
+                                "/podklady/{}/{}/{}",
+                                pos.code, r.code, p.category_code
+                            ),
+                        },
+                        None => Cell {
+                            text: String::new(),
+                            href: String::new(),
+                        },
+                    }
                 })
                 .collect();
             let label = if p.category_code.chars().count() > 1 {
@@ -145,6 +163,31 @@ async fn terminovnik(State(state): State<AppState>) -> Html<String> {
     Html(html)
 }
 
+async fn podklady(
+    State(state): State<AppState>,
+    Path((pos_code, pos_round, pos_category)): Path<(String, String, String)>,
+) -> Result<Html<String>, StatusCode> {
+    let pos = sqlx::query_as::<_, Pos>("select code, name, volume from pos where code = ?")
+        .bind(&pos_code)
+        .fetch_optional(&state.pool)
+        .await
+        .unwrap()
+        .ok_or(StatusCode::NOT_FOUND)?;
+    let round = sqlx::query_as::<_, (String,)>("select name from round where code = ?")
+        .bind(&pos_round)
+        .fetch_optional(&state.pool)
+        .await
+        .unwrap()
+        .ok_or(StatusCode::NOT_FOUND)?;
+
+    let title = format!("{} – {}. ročník", pos.name, pos.volume);
+    let html = format!(
+        "<!DOCTYPE html>\n<html lang=\"sk\">\n<head><meta charset=\"utf-8\"><title>{title}</title></head>\n<body>\n<h1>{title}</h1>\n<p>Kolo: {}</p>\n<p>Kategória: {}</p>\n</body>\n</html>\n",
+        round.0, pos_category
+    );
+    Ok(Html(html))
+}
+
 #[tokio::main]
 async fn main() {
     let pool = SqlitePool::connect("sqlite.db").await.unwrap();
@@ -152,6 +195,7 @@ async fn main() {
 
     let app = Router::new()
         .route("/terminovnik", get(terminovnik))
+        .route("/podklady/{pos_code}/{pos_round}/{pos_category}", get(podklady))
         .with_state(AppState { pool, tera });
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await.unwrap();

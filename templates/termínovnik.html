@@ -31,7 +31,7 @@
     {% for c in g.categories %}
     <tr>
       <td class="name">{{ c.label }}</td>
-      {% for cell in c.cells %}<td class="date">{{ cell }}</td>{% endfor %}
+      {% for cell in c.cells %}{% if cell.href %}<td class="date"><a href="{{ cell.href | safe }}">{{ cell.text }}</a></td>{% else %}<td class="date">{{ cell.text }}</td>{% endif %}{% endfor %}
     </tr>
     {% endfor %}
     {% endfor %}
