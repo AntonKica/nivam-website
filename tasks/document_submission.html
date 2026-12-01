@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <title>File Submission (Alpine.js)</title>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+</head>
+
+<body>
+  <div x-data="submission()">
+    <h1>File submission</h1>
+
+    <p x-text="ctxInfo"></p>
+
+    <p>
+      <input type="file" multiple @change="addFiles($event)">
+      <button @click="submitAll()" :disabled="!canSubmit">Submit</button>
+      <button @click="clearAll()">Remove all</button>
+    </p>
+    <p x-text="message"></p>
+
+    <table border="1">
+      <thead>
+        <tr>
+          <th>file</th>
+          <th>material-part</th>
+          <th>material-type</th>
+          <th>translation</th>
+          <th>ext</th>
+          <th>status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        <template x-for="e in entries" :key="e.uid">
+          <tr>
+            <td>
+              <span x-text="e.name"></span>
+              <div x-text="'(will be saved as: ' + generatedName(e) + ')'"></div>
+            </td>
+            <td>
+              <select x-model="e.attrs.part">
+                <option value=""></option>
+                <template x-for="p in document_part_codes" :key="p.code">
+                  <option :value="p.code" x-text="p.name" :selected="e.attrs.part === p.code"></option>
+                </template>
+              </select>
+            </td>
+            <td>
+              <select x-model="e.attrs.type">
+                <option value=""></option>
+                <template x-for="t in document_type_codes" :key="t.code">
+                  <option :value="t.code" x-text="t.name" :selected="e.attrs.type === t.code"></option>
+                </template>
+              </select>
+            </td>
+            <td><input type="text" size="4" maxlength="2" x-model="e.attrs.translation"></td>
+            <td x-text="e.attrs.ext"></td>
+            <td>
+              <template x-if="statusOf(e).length === 0"><span>OK</span></template>
+              <template x-if="statusOf(e).length > 0">
+                <ul style="margin:0;padding-left:1rem">
+                  <template x-for="m in statusOf(e)" :key="m">
+                    <li x-text="m"></li>
+                  </template>
+                </ul>
+              </template>
+            </td>
+            <td><button @click="remove(e.uid)">Remove</button></td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+
+    <p>
+      Expected filename pattern:
+      <code>{code}{volume}{round}{category}[{part}]{type}{yy}[{translation}].{ext}</code> &mdash;
+      e.g. <code>M16homeAtheorysolution26.pdf</code>,
+      <code>M16homeAtheoryassignment26cz.pdf</code>.
+    </p>
+
+    <pre x-show="payload !== null" x-text="payload"></pre>
+  </div>
+
+  <script>
+    function submission() {
+      return {
+        /* ---------- configuration ---------- */
+        document_part_codes: [
+          {code: 'th', name: 'theory'},
+          {code: 'pr', name: 'practice'}
+        ],
+        document_type_codes: [
+          {code: 'asgn', name: 'assignment'},
+          {code: 'sol', name: 'solution'}
+        ],
+        codeToVolume: {M: 16},  // code -> volume lookup, extend as needed
+        year: 2026,               // static, hardcoded
+
+        /* ---------- state ---------- */
+        context: {code: 'M', round: 'home', category: 'A'},
+        entries: [],
+        message: '',
+        payload: null,
+        uidSeq: 0,
+        filenameRx: null,
+        partCodeByName: null,
+        typeCodeByName: null,
+        partNameByCode: null,
+        typeNameByCode: null,
+
+        get volume() {return this.codeToVolume[this.context.code];},
+        get yy() {return String(this.year).slice(-2);},
+        get ctxInfo() {
+          return 'code: ' + this.context.code +
+            ', volume: ' + (this.volume !== undefined ? this.volume : '?') +
+            ', round: ' + this.context.round +
+            ', category: ' + this.context.category +
+            ', year: ' + this.year;
+        },
+
+        init() {
+          const params = new URLSearchParams(location.search);
+          this.context.code = params.get('code') || this.context.code;
+          this.context.round = params.get('round') || this.context.round;
+          this.context.category = params.get('category') || this.context.category;
+
+          const byName = v => new Map(v.map(x => [x.name, x.code]));
+          const byCode = v => new Map(v.map(x => [x.code, x.name]));
+          this.partCodeByName = byName(this.document_part_codes);
+          this.typeCodeByName = byName(this.document_type_codes);
+          this.partNameByCode = byCode(this.document_part_codes);
+          this.typeNameByCode = byCode(this.document_type_codes);
+
+          // longest name first, so a prefix name never shadows a longer one
+          const names = v => v.map(x => x.name).sort((a, b) => b.length - a.length);
+          this.filenameRx = new RegExp(
+            '^(?<code>[A-Za-z]+)(?<volume>\\d+)(?<round>[a-z]+)(?<category>[A-Z])' +
+            '(?<part>(?:' + names(this.document_part_codes).join('|') + '))?' +
+            '(?<type>(?:' + names(this.document_type_codes).join('|') + '))' +
+            '(?<yy>\\d{2})(?<lang>[a-z]{2})?' +
+            '\\.(?<ext>[A-Za-z0-9]+)$'
+          );
+        },
+
+        /* ---------- parsing ---------- */
+        parseFilename(name) {
+          const m = this.filenameRx.exec(name);
+          if (!m) return null;
+          return {
+            part: m.groups.part ? (this.partCodeByName.get(m.groups.part) || '') : '',
+            type: this.typeCodeByName.get(m.groups.type) || '',
+            translation: m.groups.lang || '',
+            ext: m.groups.ext.toLowerCase(),
+            raw: m.groups
+          };
+        },
+
+        extOf(name) {
+          const i = name.lastIndexOf('.');
+          return i === -1 ? '' : name.slice(i + 1).toLowerCase();
+        },
+
+        /* ---------- acquisition ---------- */
+        addFiles(ev) {
+          const skipped = [];
+          for (const file of ev.target.files) {
+            const idKey = file.name + '|' + file.size + '|' + file.lastModified;
+            if (this.entries.some(e => e.idKey === idKey)) {skipped.push(file.name); continue;}
+            const p = this.parseFilename(file.name);
+            this.entries.push({
+              uid: ++this.uidSeq,
+              idKey: idKey,
+              file: file,
+              name: file.name,
+              parsed: p,
+              attrs: p
+                ? {part: p.part, type: p.type, translation: p.translation, ext: p.ext}
+                : {part: '', type: '', translation: '', ext: this.extOf(file.name)}
+            });
+          }
+          this.message = skipped.length ? 'Skipped (already added): ' + skipped.join(', ') : '';
+          ev.target.value = '';
+        },
+
+        remove(uid) {
+          this.entries = this.entries.filter(e => e.uid !== uid);
+        },
+
+        clearAll() {
+          this.entries = [];
+          this.message = '';
+          this.payload = null;
+        },
+
+        /* ---------- validation ---------- */
+        keyOf(e) {
+          return [e.attrs.part, e.attrs.type, e.attrs.translation, e.attrs.ext].join('|');
+        },
+
+        duplicateKeys() {
+          const counts = new Map();
+          for (const e of this.entries) {
+            const k = this.keyOf(e);
+            counts.set(k, (counts.get(k) || 0) + 1);
+          }
+          return new Set([...counts].filter(([, n]) => n > 1).map(([k]) => k));
+        },
+
+        validate(e) {
+          const errors = [], warnings = [];
+          if (!e.parsed) {
+            warnings.push('filename does not match the expected pattern; fill in the fields manually');
+          } else {
+            const mm = [];
+            if (e.parsed.raw.code !== this.context.code) mm.push('code');
+            if (e.parsed.raw.volume !== String(this.volume)) mm.push('volume');
+            if (e.parsed.raw.round !== this.context.round) mm.push('round');
+            if (e.parsed.raw.category !== this.context.category) mm.push('category');
+            if (e.parsed.raw.yy !== this.yy) mm.push('yy');
+            if (mm.length) errors.push('filename disagrees with page context (' + mm.join(', ') + ')');
+          }
+          if (!e.attrs.type) errors.push('material-type is required');
+          if (e.attrs.translation && !/^[a-z]{2}$/.test(e.attrs.translation))
+            errors.push('translation must be a 2-letter lowercase code');
+          if (this.duplicateKeys().has(this.keyOf(e)))
+            errors.push('duplicate: the same part/type/translation/ext combination is already in the list');
+          return {errors, warnings};
+        },
+
+        statusOf(e) {
+          const v = this.validate(e);
+          return v.errors.concat(v.warnings);
+        },
+
+        get canSubmit() {
+          return this.entries.length > 0 &&
+            !this.entries.some(e => this.validate(e).errors.length > 0);
+        },
+
+        /* ---------- generated name ---------- */
+        generatedName(e) {
+          const part = e.attrs.part ? this.partNameByCode.get(e.attrs.part) : '';
+          const type = e.attrs.type ? this.typeNameByCode.get(e.attrs.type) : '';
+          return this.context.code + (this.volume !== undefined ? this.volume : '') +
+            this.context.round + this.context.category +
+            part + type + this.yy +
+            (e.attrs.translation || '') + '.' + (e.attrs.ext || '');
+        },
+
+        /* ---------- submission (stubbed) ---------- */
+        submitAll() {
+          const submissions = this.entries.map((e, i) => ({
+            fileIndex: i,
+            code: this.context.code,
+            volume: this.volume,
+            round: this.context.round,
+            category: this.context.category,
+            materialPart: e.attrs.part || null,
+            materialType: e.attrs.type,
+            year: this.year,
+            translation: e.attrs.translation || null,
+            ext: e.attrs.ext
+          }));
+          this.payload = JSON.stringify({
+            files: this.entries.map(e => e.name),
+            submissions: submissions
+          }, null, 2);
+
+          /* Real submission, one multipart request:
+          const fd = new FormData();
+          this.entries.forEach((e, i) => fd.append('files', e.file, e.name));
+          fd.append('submissions', JSON.stringify(submissions));
+          await fetch('/api/submissions?code=' + this.context.code +
+            '&round=' + this.context.round + '&category=' + this.context.category,
+            { method: 'POST', body: fd });
+          */
+        }
+      };
+    }
+  </script>
+</body>
+
+</html>
