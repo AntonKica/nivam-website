@@ -1,7 +1,7 @@
 use axum::{
     extract::{Path, State},
     http::StatusCode,
-    response::Html,
+    response::Json,
     routing::get,
     Router,
 };
@@ -9,8 +9,8 @@ use chrono::{NaiveDate, NaiveDateTime};
 use serde::Serialize;
 use sqlx::error::BoxDynError;
 use sqlx::sqlite::{SqlitePool, SqliteTypeInfo, SqliteValueRef};
-use sqlx::{Decode, Type};
-use tera::{Context, Tera};
+use sqlx::{Column, Decode, Row, Type, TypeInfo};
+use tower_http::cors::CorsLayer;
 
 /// Date stored in sqlite as "D.M.YYYY" text (date column affinity).
 #[derive(Debug, Clone)]
@@ -102,6 +102,7 @@ struct Submission {
 
 #[derive(Serialize)]
 struct Cell {
+    round_code: String,
     text: String,
     href: String,
     done: bool,
@@ -109,20 +110,35 @@ struct Cell {
 
 #[derive(Serialize)]
 struct CategoryRow {
-    label: String,
+    category_code: String,
     cells: Vec<Cell>,
 }
 
 #[derive(Serialize)]
 struct PosGroup {
-    title: String,
+    pos_code: String,
     categories: Vec<CategoryRow>,
+}
+
+#[derive(Serialize)]
+struct TerminovnikResponse {
+    groups: Vec<PosGroup>,
+}
+
+#[derive(Serialize)]
+struct PodkladyResponse {
+    title: String,
+    round_label: String,
+    category_code: String,
+    termin: String,
+    submitted: String,
+    distributed: String,
+    updated: String,
 }
 
 #[derive(Clone)]
 struct AppState {
     pool: SqlitePool,
-    tera: Tera,
 }
 
 fn cell_text(p: &Prc) -> String {
@@ -149,20 +165,22 @@ fn capitalize(s: &str) -> String {
     }
 }
 
-async fn terminovnik(State(state): State<AppState>) -> Html<String> {
-    let AppState { pool, tera } = state;
+async fn terminovnik(State(state): State<AppState>) -> Json<TerminovnikResponse> {
+    let pool = &state.pool;
 
-    let poses = sqlx::query_as::<_, Pos>("select code, name, volume from pos order by volume desc")
-        .fetch_all(&pool)
-        .await
-        .unwrap();
+    let pos_codes = sqlx::query_as::<_, (String,)>(
+        "select code from pos order by volume desc",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
 
     let rounds = sqlx::query_as::<_, (String, String)>(
         "select code, name from round \
          order by case code when 'dk' then 0 when 'sk' then 1 when 'ok' then 2 \
                           when 'kk' then 3 when 'ck' then 4 else 5 end",
     )
-    .fetch_all(&pool)
+    .fetch_all(pool)
     .await
     .unwrap();
 
@@ -170,7 +188,7 @@ async fn terminovnik(State(state): State<AppState>) -> Html<String> {
         "select pos_code, round_code, category_code, starts_on, ends_on, is_do \
          from pos_round_category",
     )
-    .fetch_all(&pool)
+    .fetch_all(pool)
     .await
     .unwrap();
 
@@ -178,7 +196,7 @@ async fn terminovnik(State(state): State<AppState>) -> Html<String> {
         sqlx::query_as::<_, (String, String, String)>(
             "select pos_code, round_code, category_code from round_category_submission_info",
         )
-        .fetch_all(&pool)
+        .fetch_all(pool)
         .await
         .unwrap()
         .into_iter()
@@ -193,9 +211,8 @@ async fn terminovnik(State(state): State<AppState>) -> Html<String> {
         .collect();
 
     let mut groups = Vec::new();
-    for pos in poses {
-        let title = format!("{} – {}. ročník", pos.name, pos.volume);
-        let mut cats: Vec<&Prc> = prcs.iter().filter(|p| p.pos_code == pos.code).collect();
+    for (pos_code,) in pos_codes {
+        let mut cats: Vec<&Prc> = prcs.iter().filter(|p| p.pos_code == pos_code).collect();
         cats.sort_by(|a, b| a.category_code.cmp(&b.category_code));
         let mut categories = Vec::new();
         let mut seen = std::collections::HashSet::new();
@@ -207,20 +224,22 @@ async fn terminovnik(State(state): State<AppState>) -> Html<String> {
                 .iter()
                 .map(|r| {
                     match prcs.iter().find(|x| {
-                        x.pos_code == pos.code
+                        x.pos_code == pos_code
                             && x.round_code == r.code
                             && x.category_code == p.category_code
                     }) {
                         Some(x) => Cell {
+                            round_code: r.code.clone(),
                             text: cell_text(x),
                             href: format!(
                                 "/podklady/{}/{}/{}",
-                                pos.code, r.code, p.category_code
+                                pos_code, r.code, p.category_code
                             ),
                             done: submissions
-                                .contains(&(pos.code.clone(), r.code.clone(), p.category_code.clone())),
+                                .contains(&(pos_code.clone(), r.code.clone(), p.category_code.clone())),
                         },
                         None => Cell {
+                            round_code: r.code.clone(),
                             text: String::new(),
                             href: String::new(),
                             done: false,
@@ -228,35 +247,31 @@ async fn terminovnik(State(state): State<AppState>) -> Html<String> {
                     }
                 })
                 .collect();
-            let label = if p.category_code.chars().count() > 1 {
-                format!("Kategórie {}", p.category_code)
-            } else {
-                format!("Kategória {}", p.category_code)
-            };
-            categories.push(CategoryRow { label, cells });
+            categories.push(CategoryRow {
+                category_code: p.category_code.clone(),
+                cells,
+            });
         }
-        groups.push(PosGroup { title, categories });
+        groups.push(PosGroup {
+            pos_code,
+            categories,
+        });
     }
 
-    let mut ctx = Context::new();
-    ctx.insert("rounds", &round_heads);
-    ctx.insert("ncol", &(round_heads.len() + 1));
-    ctx.insert("groups", &groups);
-    let html = tera.render("termínovnik.html", &ctx).unwrap();
-    Html(html)
+    Json(TerminovnikResponse { groups })
 }
 
 async fn podklady(
     State(state): State<AppState>,
     Path((pos_code, pos_round, pos_category)): Path<(String, String, String)>,
-) -> Result<Html<String>, StatusCode> {
+) -> Result<Json<PodkladyResponse>, StatusCode> {
     let pos = sqlx::query_as::<_, Pos>("select code, name, volume from pos where code = ?")
         .bind(&pos_code)
         .fetch_optional(&state.pool)
         .await
         .unwrap()
         .ok_or(StatusCode::NOT_FOUND)?;
-    let round = sqlx::query_as::<_, (String,)>("select name from round where code = ?")
+    let round = sqlx::query_as::<_, (String, String)>("select code, name from round where code = ?")
         .bind(&pos_round)
         .fetch_optional(&state.pool)
         .await
@@ -297,36 +312,96 @@ async fn podklady(
 
     let termin = match &prc {
         Some(p) => match &p.ends_on {
-            Some(e) => format!("Termín: {} - {}", p.starts_on.fmt(), e.fmt()),
-            None => format!("Termín: {}", p.starts_on.fmt()),
+            Some(e) => format!("{} - {}", p.starts_on.fmt(), e.fmt()),
+            None => p.starts_on.fmt(),
         },
         None => String::new(),
     };
-    let termin_html = if termin.is_empty() {
-        String::new()
-    } else {
-        format!("<p>{termin}</p>\n")
-    };
 
     let title = format!("{} – {}. ročník", pos.name, pos.volume);
-    let html = format!(
-        "<!DOCTYPE html>\n<html lang=\"sk\">\n<head><meta charset=\"utf-8\"><title>{title}</title></head>\n<body>\n<h1>{title}</h1>\n<p>Kolo: {}</p>\n<p>Kategória: {}</p>\n{termin_html}<h2>Aktuálny stav</h2>\n<p>Odovzdané: {submitted}</p>\n<p>Distribuované: {distributed}</p>\n<p>Posledná zmena: {updated}</p>\n</body>\n</html>\n",
-        round.0, pos_category
-    );
-    Ok(Html(html))
+    Ok(Json(PodkladyResponse {
+        title,
+        round_label: capitalize(&round.1),
+        category_code: pos_category,
+        termin,
+        submitted,
+        distributed,
+        updated,
+    }))
+}
+
+async fn enum_lookup(
+    State(state): State<AppState>,
+    Path(schema): Path<String>,
+) -> Result<Json<Vec<serde_json::Value>>, StatusCode> {
+    // Table names cannot be bind parameters; whitelist dash-form names only.
+    let table = match schema.as_str() {
+        "competition-document-part" => "competition_document_part",
+        "competition-document-type" => "competition_document_type",
+        "pos" => "pos",
+        "round" => "round",
+        _ => return Err(StatusCode::NOT_FOUND),
+    };
+    let sql = format!("select * from {table} order by code");
+    let rows = sqlx::query(&sql)
+        .fetch_all(&state.pool)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let out: Vec<serde_json::Value> = rows
+        .iter()
+        .map(|row| {
+            row.columns()
+                .iter()
+                .enumerate()
+                .map(|(i, col)| (col.name().to_string(), col_to_json(row, i, col)))
+                .collect::<serde_json::Map<String, serde_json::Value>>()
+                .into()
+        })
+        .collect();
+    Ok(Json(out))
+}
+
+fn col_to_json(
+    row: &sqlx::sqlite::SqliteRow,
+    i: usize,
+    col: &sqlx::sqlite::SqliteColumn,
+) -> serde_json::Value {
+    match col.type_info().name() {
+        "INTEGER" => row
+            .try_get::<Option<i64>, _>(i)
+            .ok()
+            .flatten()
+            .map(serde_json::Value::from)
+            .unwrap_or(serde_json::Value::Null),
+        "REAL" => row
+            .try_get::<Option<f64>, _>(i)
+            .ok()
+            .flatten()
+            .map(serde_json::Value::from)
+            .unwrap_or(serde_json::Value::Null),
+        "TEXT" => row
+            .try_get::<Option<String>, _>(i)
+            .ok()
+            .flatten()
+            .map(serde_json::Value::from)
+            .unwrap_or(serde_json::Value::Null),
+        _ => serde_json::Value::Null,
+    }
 }
 
 #[tokio::main]
 async fn main() {
-    let pool = SqlitePool::connect("sqlite.db").await.unwrap();
-    let tera = Tera::new("templates/**/*").unwrap();
+    let db_path = std::env::var("NIVAM_DB").unwrap_or_else(|_| "../sqlite.db".to_string());
+    let pool = SqlitePool::connect(&db_path).await.unwrap();
 
     let app = Router::new()
-        .route("/terminovnik", get(terminovnik))
-        .route("/podklady/{pos_code}/{pos_round}/{pos_category}", get(podklady))
-        .with_state(AppState { pool, tera });
+        .route("/api/terminovnik", get(terminovnik))
+        .route("/api/podklady/{pos_code}/{pos_round}/{pos_category}", get(podklady))
+        .route("/api/enum/{schema}", get(enum_lookup))
+        .layer(CorsLayer::permissive())
+        .with_state(AppState { pool });
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await.unwrap();
-    println!("listening on http://127.0.0.1:3000/terminovnik");
+    println!("listening on http://127.0.0.1:3000/api/terminovnik");
     axum::serve(listener, app).await.unwrap();
 }

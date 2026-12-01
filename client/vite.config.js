@@ -1,0 +1,46 @@
+import { defineConfig } from 'vite';
+import { resolve } from 'path';
+
+// Serve podklady.html for /podklady/:pos/:round/:cat and
+// terminovnik.html for / (SPA-style fallback alongside the API proxy).
+const spaFallback = {
+  name: 'spa-fallback',
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      if (req.url && /^\/podklady\/[^/]+\/[^/]+\/[^/?]+/.test(req.url)) {
+        req.url = '/podklady.html';
+      } else if (req.url === '/' || req.url === '/terminovnik') {
+        req.url = '/terminovnik.html';
+      }
+      next();
+    });
+  },
+  configurePreviewServer(server) {
+    server.middlewares.use((req, res, next) => {
+      if (req.url && /^\/podklady\/[^/]+\/[^/]+\/[^/?]+/.test(req.url)) {
+        req.url = '/podklady.html';
+      } else if (req.url === '/' || req.url === '/terminovnik') {
+        req.url = '/terminovnik.html';
+      }
+      next();
+    });
+  },
+};
+
+export default defineConfig({
+  plugins: [spaFallback],
+  server: {
+    port: 5173,
+    proxy: {
+      '/api': 'http://127.0.0.1:3000',
+    },
+  },
+  build: {
+    rollupOptions: {
+      input: {
+        terminovnik: resolve(__dirname, 'terminovnik.html'),
+        podklady: resolve(__dirname, 'podklady.html'),
+      },
+    },
+  },
+});

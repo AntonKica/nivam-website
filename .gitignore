@@ -1,3 +1,6 @@
 # Added by cargo
 
-/target
+/api/target
+/sqlite.db
+/node_modules
+/client/dist
