@@ -17,7 +17,8 @@ create table round_document_submission (
     document_type    text not null references competition_document_type (code),
     document_ext     text not null,
     translation_code text not null,
-    last_updated     text not null,
+    original_name    text not null,
+    updated_on       text not null,
     primary key (pos_code, round_code, category_code, document_part, document_type, document_ext, translation_code),
     foreign key (pos_code, round_code, category_code)
         references pos_round_category (pos_code, round_code, category_code)

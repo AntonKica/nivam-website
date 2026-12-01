@@ -11,6 +11,8 @@ use sqlx::error::BoxDynError;
 use sqlx::sqlite::{SqlitePool, SqliteTypeInfo, SqliteValueRef};
 use sqlx::{Column, Decode, Row, Type, TypeInfo};
 use tower_http::cors::CorsLayer;
+use utoipa::OpenApi;
+use utoipa_swagger_ui::SwaggerUi;
 
 /// Date stored in sqlite as "D.M.YYYY" text (date column affinity).
 #[derive(Debug, Clone)]
@@ -100,7 +102,7 @@ struct Submission {
     updated_on: Timestamp,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, utoipa::ToSchema)]
 struct Cell {
     round_code: String,
     text: String,
@@ -108,24 +110,24 @@ struct Cell {
     done: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, utoipa::ToSchema)]
 struct CategoryRow {
     category_code: String,
     cells: Vec<Cell>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, utoipa::ToSchema)]
 struct PosGroup {
     pos_code: String,
     categories: Vec<CategoryRow>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, utoipa::ToSchema)]
 struct TerminovnikResponse {
     groups: Vec<PosGroup>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, utoipa::ToSchema)]
 struct PodkladyResponse {
     title: String,
     round_label: String,
@@ -165,6 +167,11 @@ fn capitalize(s: &str) -> String {
     }
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/terminovnik",
+    responses((status = 200, description = "Calendar grid with unresolved enum codes", body = TerminovnikResponse))
+)]
 async fn terminovnik(State(state): State<AppState>) -> Json<TerminovnikResponse> {
     let pool = &state.pool;
 
@@ -261,6 +268,19 @@ async fn terminovnik(State(state): State<AppState>) -> Json<TerminovnikResponse>
     Json(TerminovnikResponse { groups })
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/podklady/{pos_code}/{pos_round}/{pos_category}",
+    params(
+        ("pos_code" = String, Path, description = "POS code, e.g. mo"),
+        ("pos_round" = String, Path, description = "Round code, e.g. dk"),
+        ("pos_category" = String, Path, description = "Category code, e.g. A")
+    ),
+    responses(
+        (status = 200, description = "Submission status", body = PodkladyResponse),
+        (status = 404, description = "Unknown pos/round/category")
+    )
+)]
 async fn podklady(
     State(state): State<AppState>,
     Path((pos_code, pos_round, pos_category)): Path<(String, String, String)>,
@@ -330,6 +350,17 @@ async fn podklady(
     }))
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/enum/{schema}",
+    params(
+        ("schema" = String, Path, description = "competition-document-part | competition-document-type | pos | round")
+    ),
+    responses(
+        (status = 200, description = "Enum rows", body = Vec<serde_json::Value>),
+        (status = 404, description = "Unknown schema")
+    )
+)]
 async fn enum_lookup(
     State(state): State<AppState>,
     Path(schema): Path<String>,
@@ -389,6 +420,13 @@ fn col_to_json(
     }
 }
 
+#[derive(OpenApi)]
+#[openapi(
+    paths(terminovnik, podklady, enum_lookup),
+    components(schemas(TerminovnikResponse, PosGroup, CategoryRow, Cell, PodkladyResponse))
+)]
+struct ApiDoc;
+
 #[tokio::main]
 async fn main() {
     let db_path = std::env::var("NIVAM_DB").unwrap_or_else(|_| "../sqlite.db".to_string());
@@ -398,6 +436,7 @@ async fn main() {
         .route("/api/terminovnik", get(terminovnik))
         .route("/api/podklady/{pos_code}/{pos_round}/{pos_category}", get(podklady))
         .route("/api/enum/{schema}", get(enum_lookup))
+        .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))
         .layer(CorsLayer::permissive())
         .with_state(AppState { pool });
 
