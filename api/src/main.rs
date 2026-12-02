@@ -146,7 +146,7 @@ struct SubmitMeta {
     document_part: Option<String>,
     document_type: String,
     document_ext: String,
-    translation_code: Option<String>,
+    is_hungarian: bool,
 }
 
 #[derive(Serialize, utoipa::ToSchema, sqlx::FromRow)]
@@ -157,7 +157,7 @@ struct DocumentRow {
     document_part: String,
     document_type: String,
     document_ext: String,
-    translation_code: String,
+    is_hungarian: i64,
     original_name: String,
     updated_on: String,
 }
@@ -204,7 +204,7 @@ fn school_year_yy() -> String {
     format!("{:02}", ending.rem_euclid(100))
 }
 
-/// `{abbrev}{volume}{round}{category}{part?}{type}{yy}{translation?}.{ext}`
+/// `{abbrev}{volume}{round}{category}{part?}{type}{yy}{m?}.{ext}`
 fn document_name(
     abbrev: &str,
     volume: i64,
@@ -213,7 +213,7 @@ fn document_name(
     part: Option<&str>,
     dtype: &str,
     yy: &str,
-    translation: Option<&str>,
+    is_hungarian: bool,
     ext: &str,
 ) -> String {
     format!(
@@ -221,16 +221,12 @@ fn document_name(
         part.unwrap_or(""),
         dtype,
         yy,
-        translation.unwrap_or("")
+        if is_hungarian { "m" } else { "" }
     )
 }
 
 fn valid_ext(ext: &str) -> bool {
     !ext.is_empty() && ext.len() <= 16 && ext.chars().all(|c| c.is_ascii_alphanumeric())
-}
-
-fn valid_translation(tr: &str) -> bool {
-    tr.len() == 2 && tr.chars().all(|c| c.is_ascii_lowercase())
 }
 
 async fn code_exists<'c, E>(ex: E, table: &str, code: &str) -> Result<bool, sqlx::Error>
@@ -539,10 +535,10 @@ async fn document_list(
     }
     let rows = sqlx::query_as::<_, DocumentRow>(
         "select pos_code, round_code, category_code, document_part, document_type, \
-               document_ext, translation_code, original_name, updated_on \
+               document_ext, is_hungarian, original_name, updated_on \
          from round_document_submission \
          where pos_code = ? and round_code = ? and category_code = ? \
-         order by document_part, document_type, translation_code, document_ext",
+         order by document_part, document_type, is_hungarian, document_ext",
     )
     .bind(&pos_code)
     .bind(&pos_round)
@@ -631,7 +627,6 @@ async fn document_submit(
             return Err(err(StatusCode::UNPROCESSABLE_ENTITY, "file_index out of range".into()));
         }
         let part = m.document_part.clone().unwrap_or_default();
-        let tr = m.translation_code.clone().unwrap_or_default();
         if !part.is_empty() && !code_exists(&mut *tx, "competition_document_part", &part).await.map_err(db_err)? {
             return Err(err(StatusCode::UNPROCESSABLE_ENTITY, format!("unknown document_part: {part}")));
         }
@@ -641,14 +636,11 @@ async fn document_submit(
         if !valid_ext(&m.document_ext) {
             return Err(err(StatusCode::UNPROCESSABLE_ENTITY, format!("bad ext: {}", m.document_ext)));
         }
-        if !tr.is_empty() && !valid_translation(&tr) {
-            return Err(err(StatusCode::UNPROCESSABLE_ENTITY, format!("bad translation: {tr}")));
-        }
         let name = document_name(
             &abbrev, volume, &pos_round, &category_doc,
             if part.is_empty() { None } else { Some(&part) },
             &m.document_type, &yy,
-            if tr.is_empty() { None } else { Some(&tr) },
+            m.is_hungarian,
             &m.document_ext,
         );
         if saved.contains(&name) {
@@ -656,7 +648,7 @@ async fn document_submit(
         }
         let res = sqlx::query(
             "insert into round_document_submission \
-             (pos_code, round_code, category_code, document_part, document_type, document_ext, translation_code, original_name, updated_on) \
+             (pos_code, round_code, category_code, document_part, document_type, document_ext, is_hungarian, original_name, updated_on) \
              values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&pos_code)
@@ -665,7 +657,7 @@ async fn document_submit(
         .bind(&part)
         .bind(&m.document_type)
         .bind(&m.document_ext)
-        .bind(&tr)
+        .bind(m.is_hungarian as i64)
         .bind(&files[m.file_index].0)
         .bind(&now_ts)
         .execute(&mut *tx)

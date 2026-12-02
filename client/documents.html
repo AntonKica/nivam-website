@@ -24,16 +24,16 @@
   <p x-show="submitted.length === 0">Zatiaľ žiadne dokumenty.</p>
   <table x-show="submitted.length > 0" border="1">
     <thead>
-      <tr><th>súbor</th><th>pôvodný názov</th><th>časť materiálu</th><th>typ materiálu</th><th>preklad</th><th>prípona</th><th>posledná zmena</th></tr>
+      <tr><th>súbor</th><th>pôvodný názov</th><th>časť materiálu</th><th>typ materiálu</th><th>maďarský</th><th>prípona</th><th>posledná zmena</th></tr>
     </thead>
     <tbody>
-      <template x-for="s in submitted" :key="s.document_part + '|' + s.document_type + '|' + s.document_ext + '|' + s.translation_code">
+      <template x-for="s in submitted" :key="s.document_part + '|' + s.document_type + '|' + s.document_ext + '|' + s.is_hungarian">
         <tr>
           <td x-text="docName(s)"></td>
           <td x-text="s.original_name"></td>
           <td x-text="partName(s.document_part)"></td>
           <td x-text="typeName(s.document_type)"></td>
-          <td x-text="s.translation_code"></td>
+          <td x-text="s.is_hungarian ? 'm' : ''"></td>
           <td x-text="s.document_ext"></td>
           <td x-text="s.updated_on"></td>
         </tr>
@@ -51,7 +51,7 @@
 
   <table border="1" x-show="entries.length > 0">
     <thead>
-      <tr><th>súbor</th><th>časť materiálu</th><th>typ materiálu</th><th>preklad</th><th>prípona</th><th>stav</th><th></th></tr>
+      <tr><th>súbor</th><th>časť materiálu</th><th>typ materiálu</th><th>maďarský</th><th>prípona</th><th>stav</th><th></th></tr>
     </thead>
     <tbody>
       <template x-for="e in entries" :key="e.uid">
@@ -76,7 +76,7 @@
               </template>
             </select>
           </td>
-          <td><input type="text" size="4" maxlength="2" x-model="e.attrs.translation"></td>
+          <td><input type="checkbox" x-model="e.attrs.is_hungarian"></td>
           <td x-text="e.attrs.ext"></td>
           <td>
             <template x-if="statusOf(e).length === 0"><span>OK</span></template>
@@ -94,8 +94,8 @@
 
   <p>
     Očakávaný názov súboru:
-    <code>{skratka}{ročník}{kolo}{kód kategórie}[{časť}]{typ}{šk.rok}[{preklad}].{prípona}</code> &mdash;
-    napr. <code>M75dkAteul27.pdf</code>, <code>M75dkAteul27hu.pdf</code>, <code>IJ23skul27.pdf</code>
+    <code>{skratka}{ročník}{kolo}{kód kategórie}[{časť}]{typ}{šk.rok}[m].{prípona}</code> &mdash;
+    napr. <code>M75dkAteul27.pdf</code>, <code>M75dkAteul27m.pdf</code>, <code>IJ23skul27.pdf</code>
   </p>
 </div>
 </body>

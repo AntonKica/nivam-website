@@ -155,7 +155,7 @@ Alpine.data('documents', () => ({
     this.filenameRx = new RegExp(
       '^(?<abbrev>[A-Za-z]+)(?<volume>\\d+)(?<round>' + alt(this.roundCodes) + ')' +
       '(?<category_code_document>' + catAlt + ')?(?:(?<part>' + alt(this.partCodes) + '))?' +
-      '(?<type>' + alt(this.typeCodes) + ')(?<yy>\\d{2})(?<translation>[a-z]{2})?' +
+      '(?<type>' + alt(this.typeCodes) + ')(?<yy>\\d{2})(?<m>m)?' +
       '\\.(?<ext>[A-Za-z0-9]+)$'
     );
   },
@@ -183,7 +183,7 @@ Alpine.data('documents', () => ({
     return {
       part: m.groups.part || '',
       type: m.groups.type,
-      translation: m.groups.translation || '',
+      is_hungarian: !!m.groups.m,
       ext: m.groups.ext.toLowerCase(),
       category_code_document: m.groups.category_code_document || '',
       raw: m.groups,
@@ -209,8 +209,8 @@ Alpine.data('documents', () => ({
         name: file.name,
         parsed: p,
         attrs: p
-          ? { part: p.part, type: p.type, translation: p.translation, ext: p.ext }
-          : { part: '', type: '', translation: '', ext: this.extOf(file.name) },
+          ? { part: p.part, type: p.type, is_hungarian: p.is_hungarian, ext: p.ext }
+          : { part: '', type: '', is_hungarian: false, ext: this.extOf(file.name) },
       });
     }
     this.message = skipped.length ? 'Preskočené (už pridané): ' + skipped.join(', ') : '';
@@ -221,11 +221,11 @@ Alpine.data('documents', () => ({
   clearAll() { this.entries = []; this.message = ''; },
 
   /* ---------- validation ---------- */
-  keyOf(e) { return [e.attrs.part, e.attrs.type, e.attrs.translation, e.attrs.ext].join('|'); },
+  keyOf(e) { return [e.attrs.part, e.attrs.type, e.attrs.is_hungarian, e.attrs.ext].join('|'); },
 
   existingKeys() {
     return new Set(this.submitted.map(s =>
-      [s.document_part, s.document_type, s.translation_code, s.document_ext].join('|')));
+      [s.document_part, s.document_type, s.is_hungarian, s.document_ext].join('|')));
   },
 
   duplicateKeys() {
@@ -252,10 +252,8 @@ Alpine.data('documents', () => ({
       if (mm.length) errors.push('názov nesúhlasí s kontextom stránky (' + mm.join(', ') + ')');
     }
     if (!e.attrs.type) errors.push('typ materiálu je povinný');
-    if (e.attrs.translation && !/^[a-z]{2}$/.test(e.attrs.translation))
-      errors.push('preklad musí byť dvojpísmenový malý kód');
     if (this.duplicateKeys().has(this.keyOf(e)))
-      errors.push('duplicita: rovnaká kombinácia časť/typ/preklad/prípona je už v zozname');
+      errors.push('duplicita: rovnaká kombinácia časť/typ/maďarský/prípona je už v zozname');
     if (this.existingKeys().has(this.keyOf(e)))
       errors.push('dokument už bol odovzdaný');
     return { errors, warnings };
@@ -276,14 +274,14 @@ Alpine.data('documents', () => ({
     return (p.abbrev || '') + (p.volume !== undefined ? p.volume : '') +
       this.context.round + this.categoryDocCode +
       (attrs.part || '') + (attrs.type || '') + this.yy +
-      (attrs.translation || '') + '.' + (attrs.ext || '');
+      (attrs.is_hungarian ? 'm' : '') + '.' + (attrs.ext || '');
   },
 
   generatedName(e) { return this.nameFromAttrs(e.attrs); },
   docName(s) {
     return this.nameFromAttrs({
       part: s.document_part, type: s.document_type,
-      translation: s.translation_code, ext: s.document_ext,
+      is_hungarian: !!s.is_hungarian, ext: s.document_ext,
     });
   },
 
@@ -305,7 +303,7 @@ Alpine.data('documents', () => ({
       document_part: e.attrs.part || null,
       document_type: e.attrs.type,
       document_ext: e.attrs.ext,
-      translation_code: e.attrs.translation || null,
+      is_hungarian: e.attrs.is_hungarian,
     }))));
     const res = await fetch(
       `/api/document/${this.context.pos}/${this.context.round}/${this.context.category}/submit/`,
