@@ -1,12 +1,20 @@
 DB := sqlite.db
+DATABASE_URL := sqlite://$(DB)?mode=rwc
+MIGRATIONS := api/migrations
 
-.PHONY: db-setup db-clean api api-watch client
+.PHONY: db-setup db-migrate db-revert db-seed db-clean api api-watch client
 
 db-setup:
-	rm -f $(DB)
-	sqlite3 $(DB) ".read api/migrations/0001_create_enums.up.sql" \
-		".read api/migrations/0002_round_document_submission.up.sql" \
-		".import --csv --skip 1 enums/pos_enum.csv pos" \
+	$(MAKE) db-clean db-migrate db-seed
+
+db-migrate:
+	DATABASE_URL=$(DATABASE_URL) sqlx migrate run --source $(MIGRATIONS)
+
+db-revert:
+	DATABASE_URL=$(DATABASE_URL) sqlx migrate revert --source $(MIGRATIONS)
+
+db-seed:
+	sqlite3 $(DB) ".import --csv --skip 1 enums/pos_enum.csv pos" \
 		".import --csv --skip 1 enums/round_enum.csv round" \
 		".import --csv --skip 1 enums/competition_document_part_enum.csv competition_document_part" \
 		"insert into competition_document_part (code, name) values ('', 'žiadna časť')" \
