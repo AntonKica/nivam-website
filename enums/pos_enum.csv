@@ -1,23 +1,23 @@
 code,human_code,name,abbrev,volume,activity_code
-bio,BiO,Biologická olympiáda,B,60,607
-cho,ChO,Chemická olympiáda,CH,62,608
-do,DO,Dejepisná olympiáda,D,18,617
-fo,FO,Fyzikálna olympiáda,F,67,609
-go,GO,Geografická olympiáda,G,54,616
-mo,MO,Matematická olympiáda,M,75,612
-oi,OI,Olympiáda v informatike,I,41,614
-oaj,OAJ,Olympiáda v anglickom jazyku,AJ,36,602
-ofj,OFJ,Olympiáda vo francúzskom jazyku,FJ,36,604
-onj,ONJ,Olympiáda v nemeckom jazyku,NJ,36,603
-orj,ORJ,Olympiáda v ruskom jazyku,RJ,36,606
-osj,OŠJ,Olympiáda v španielskom jazyku,SJ,35,605
-osjl,OSJL,Olympiáda zo slovenského jazyka a literatúry,SL,18,601
-pyt,PYT,Pytagoriáda,P,47,613
-to,TO,Technická olympiáda,TE,16,615
-tmf,TMF,Turnaj mladých fyzikov,T,34,610
-olp,OĽP,Olympiáda ľudských práv,L,28,618
-psr,PSR,Poznaj slovenskú reč,PS,46,646
-pmr,PMR,Pekná maďarská reč,PM,56,645
-ijso,IJSO,Olympiáda mladých vedcov,IJ,23,611
+bio,BiO,Biologická olympiáda,B,61,607
+cho,ChO,Chemická olympiáda,CH,63,608
+do,DO,Dejepisná olympiáda,D,19,617
+fo,FO,Fyzikálna olympiáda,F,68,609
+go,GO,Geografická olympiáda,G,55,616
+mo,MO,Matematická olympiáda,M,76,612
+oi,OI,Olympiáda v informatike,I,42,614
+oaj,OAJ,Olympiáda v anglickom jazyku,AJ,37,602
+ofj,OFJ,Olympiáda vo francúzskom jazyku,FJ,37,604
+onj,ONJ,Olympiáda v nemeckom jazyku,NJ,37,603
+orj,ORJ,Olympiáda v ruskom jazyku,RJ,37,606
+osj,OŠJ,Olympiáda v španielskom jazyku,SJ,36,605
+osjl,OSJL,Olympiáda zo slovenského jazyka a literatúry,SL,19,601
+pyt,PYT,Pytagoriáda,P,48,613
+to,TO,Technická olympiáda,TE,17,615
+tmf,TMF,Turnaj mladých fyzikov,T,35,610
+olp,OĽP,Olympiáda ľudských práv,L,29,618
+psr,PSR,Poznaj slovenskú reč,PS,47,646
+pmr,PMR,Pekná maďarská reč,PM,57,645
+ijso,IJSO,Olympiáda mladých vedcov,IJ,24,611
 pmrs,PMRS,"Prečo mám rád slovenčinu, prečo mám rád Slovensko",-,34,0
 oui,OUI,Olympiáda v umelej inteligencii,UI,1,640

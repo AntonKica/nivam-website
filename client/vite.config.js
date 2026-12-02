@@ -9,6 +9,8 @@ const spaFallback = {
     server.middlewares.use((req, res, next) => {
       if (req.url && /^\/podklady\/[^/]+\/[^/]+\/[^/?]+/.test(req.url)) {
         req.url = '/podklady.html';
+      } else if (req.url && /^\/documents\/[^/]+\/[^/]+\/[^/?]+/.test(req.url)) {
+        req.url = '/documents.html';
       } else if (req.url === '/' || req.url === '/terminovnik') {
         req.url = '/terminovnik.html';
       }
@@ -19,6 +21,8 @@ const spaFallback = {
     server.middlewares.use((req, res, next) => {
       if (req.url && /^\/podklady\/[^/]+\/[^/]+\/[^/?]+/.test(req.url)) {
         req.url = '/podklady.html';
+      } else if (req.url && /^\/documents\/[^/]+\/[^/]+\/[^/?]+/.test(req.url)) {
+        req.url = '/documents.html';
       } else if (req.url === '/' || req.url === '/terminovnik') {
         req.url = '/terminovnik.html';
       }
@@ -40,6 +44,7 @@ export default defineConfig({
       input: {
         terminovnik: resolve(__dirname, 'terminovnik.html'),
         podklady: resolve(__dirname, 'podklady.html'),
+        documents: resolve(__dirname, 'documents.html'),
       },
     },
   },

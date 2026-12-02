@@ -2,5 +2,6 @@
 
 /api/target
 /sqlite.db
+/data
 /node_modules
 /client/dist

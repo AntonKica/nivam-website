@@ -1,12 +1,13 @@
 use axum::{
-    extract::{Path, State},
+    body::Bytes,
+    extract::{Multipart, Path, State},
     http::StatusCode,
     response::Json,
-    routing::get,
+    routing::{get, post},
     Router,
 };
-use chrono::{NaiveDate, NaiveDateTime};
-use serde::Serialize;
+use chrono::{Datelike, Local, NaiveDate, NaiveDateTime, Utc};
+use serde::{Deserialize, Serialize};
 use sqlx::error::BoxDynError;
 use sqlx::sqlite::{SqlitePool, SqliteTypeInfo, SqliteValueRef};
 use sqlx::{Column, Decode, Row, Type, TypeInfo};
@@ -74,6 +75,7 @@ impl Type<sqlx::Sqlite> for Timestamp {
 
 #[derive(sqlx::FromRow)]
 struct Pos {
+    #[allow(dead_code)]
     code: String,
     name: String,
     volume: i64,
@@ -138,9 +140,37 @@ struct PodkladyResponse {
     updated: String,
 }
 
+#[derive(Deserialize)]
+struct SubmitMeta {
+    file_index: usize,
+    document_part: Option<String>,
+    document_type: String,
+    document_ext: String,
+    translation_code: Option<String>,
+}
+
+#[derive(Serialize, utoipa::ToSchema, sqlx::FromRow)]
+struct DocumentRow {
+    pos_code: String,
+    round_code: String,
+    category_code: String,
+    document_part: String,
+    document_type: String,
+    document_ext: String,
+    translation_code: String,
+    original_name: String,
+    updated_on: String,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+struct SubmitResponse {
+    saved: Vec<String>,
+}
+
 #[derive(Clone)]
 struct AppState {
     pool: SqlitePool,
+    document_dir: std::path::PathBuf,
 }
 
 fn cell_text(p: &Prc) -> String {
@@ -165,6 +195,69 @@ fn capitalize(s: &str) -> String {
         Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
         None => s.to_string(),
     }
+}
+
+/// Two-digit school-year suffix: Sep–Dec belongs to the ending year, e.g. "27" for 2026/27.
+fn school_year_yy() -> String {
+    let now = Local::now();
+    let ending = if now.month() >= 9 { now.year() + 1 } else { now.year() };
+    format!("{:02}", ending.rem_euclid(100))
+}
+
+/// `{abbrev}{volume}{round}{category}{part?}{type}{yy}{translation?}.{ext}`
+fn document_name(
+    abbrev: &str,
+    volume: i64,
+    round: &str,
+    category: &str,
+    part: Option<&str>,
+    dtype: &str,
+    yy: &str,
+    translation: Option<&str>,
+    ext: &str,
+) -> String {
+    format!(
+        "{abbrev}{volume}{round}{category}{}{}{}{}.{ext}",
+        part.unwrap_or(""),
+        dtype,
+        yy,
+        translation.unwrap_or("")
+    )
+}
+
+fn valid_ext(ext: &str) -> bool {
+    !ext.is_empty() && ext.len() <= 16 && ext.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+fn valid_translation(tr: &str) -> bool {
+    tr.len() == 2 && tr.chars().all(|c| c.is_ascii_lowercase())
+}
+
+async fn code_exists<'c, E>(ex: E, table: &str, code: &str) -> Result<bool, sqlx::Error>
+where
+    E: sqlx::Executor<'c, Database = sqlx::Sqlite>,
+{
+    let table = match table {
+        "competition_document_part" | "competition_document_type" => table,
+        _ => return Ok(false),
+    };
+    let n = sqlx::query_scalar::<_, i64>(&format!("select count(*) from {table} where code = ?"))
+        .bind(code)
+        .fetch_one(ex)
+        .await?;
+    Ok(n > 0)
+}
+
+async fn prc_exists(pool: &SqlitePool, pos: &str, round: &str, cat: &str) -> Result<bool, sqlx::Error> {
+    let n = sqlx::query_scalar::<_, i64>(
+        "select count(*) from pos_round_category where pos_code = ? and round_code = ? and category_code = ?",
+    )
+    .bind(pos)
+    .bind(round)
+    .bind(cat)
+    .fetch_one(pool)
+    .await?;
+    Ok(n > 0)
 }
 
 #[utoipa::path(
@@ -354,7 +447,7 @@ async fn podklady(
     get,
     path = "/api/enum/{schema}",
     params(
-        ("schema" = String, Path, description = "competition-document-part | competition-document-type | pos | round")
+        ("schema" = String, Path, description = "competition-document-part | competition-document-type | pos | pos-category | round")
     ),
     responses(
         (status = 200, description = "Enum rows", body = Vec<serde_json::Value>),
@@ -366,14 +459,15 @@ async fn enum_lookup(
     Path(schema): Path<String>,
 ) -> Result<Json<Vec<serde_json::Value>>, StatusCode> {
     // Table names cannot be bind parameters; whitelist dash-form names only.
-    let table = match schema.as_str() {
-        "competition-document-part" => "competition_document_part",
-        "competition-document-type" => "competition_document_type",
-        "pos" => "pos",
-        "round" => "round",
+    let (table, order) = match schema.as_str() {
+        "competition-document-part" => ("competition_document_part", "code"),
+        "competition-document-type" => ("competition_document_type", "code"),
+        "pos" => ("pos", "code"),
+        "round" => ("round", "code"),
+        "pos-category" => ("pos_category", "pos_code, category_code"),
         _ => return Err(StatusCode::NOT_FOUND),
     };
-    let sql = format!("select * from {table} order by code");
+    let sql = format!("select * from {table} order by {order}");
     let rows = sqlx::query(&sql)
         .fetch_all(&state.pool)
         .await
@@ -420,25 +514,232 @@ fn col_to_json(
     }
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/document/{pos_code}/{pos_round}/{pos_category}/",
+    params(
+        ("pos_code" = String, Path, description = "POS code, e.g. mo"),
+        ("pos_round" = String, Path, description = "Round code, e.g. dk"),
+        ("pos_category" = String, Path, description = "Category code, e.g. A")
+    ),
+    responses(
+        (status = 200, description = "Submitted documents", body = Vec<DocumentRow>),
+        (status = 404, description = "No pos_round_category entry")
+    )
+)]
+async fn document_list(
+    State(state): State<AppState>,
+    Path((pos_code, pos_round, pos_category)): Path<(String, String, String)>,
+) -> Result<Json<Vec<DocumentRow>>, StatusCode> {
+    if !prc_exists(&state.pool, &pos_code, &pos_round, &pos_category)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    let rows = sqlx::query_as::<_, DocumentRow>(
+        "select pos_code, round_code, category_code, document_part, document_type, \
+               document_ext, translation_code, original_name, updated_on \
+         from round_document_submission \
+         where pos_code = ? and round_code = ? and category_code = ? \
+         order by document_part, document_type, translation_code, document_ext",
+    )
+    .bind(&pos_code)
+    .bind(&pos_round)
+    .bind(&pos_category)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(rows))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/document/{pos_code}/{pos_round}/{pos_category}/submit/",
+    params(
+        ("pos_code" = String, Path, description = "POS code, e.g. mo"),
+        ("pos_round" = String, Path, description = "Round code, e.g. dk"),
+        ("pos_category" = String, Path, description = "Category code, e.g. A")
+    ),
+    responses(
+        (status = 200, description = "Saved document names", body = SubmitResponse),
+        (status = 404, description = "No pos_round_category entry"),
+        (status = 409, description = "Duplicate document (unique constraint)"),
+        (status = 422, description = "Invalid metadata"),
+        (status = 500, description = "Filesystem error")
+    )
+)]
+async fn document_submit(
+    State(state): State<AppState>,
+    Path((pos_code, pos_round, pos_category)): Path<(String, String, String)>,
+    mut mp: Multipart,
+) -> Result<Json<SubmitResponse>, (StatusCode, String)> {
+    let err = |s: StatusCode, m: String| (s, m);
+    let db_err = |e: sqlx::Error| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+
+    if !prc_exists(&state.pool, &pos_code, &pos_round, &pos_category).await.map_err(db_err)? {
+        return Err(err(StatusCode::NOT_FOUND, "no pos_round_category entry".into()));
+    }
+    let (abbrev, volume) = sqlx::query_as::<_, (String, i64)>(
+        "select abbrev, volume from pos where code = ?",
+    )
+    .bind(&pos_code)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(db_err)?
+    .ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown pos".into()))?;
+    // Filename-safe category code (may be '' e.g. for ijso/ZaSŠ).
+    let category_doc = sqlx::query_scalar::<_, String>(
+        "select category_code_document from pos_category where pos_code = ? and category_code = ?",
+    )
+    .bind(&pos_code)
+    .bind(&pos_category)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(db_err)?
+    .ok_or_else(|| err(StatusCode::NOT_FOUND, "no pos_category entry".into()))?;
+
+    let mut files: Vec<(String, Bytes)> = Vec::new();
+    let mut metadata: Vec<SubmitMeta> = Vec::new();
+    while let Some(field) = mp.next_field().await.map_err(|e| err(StatusCode::BAD_REQUEST, e.to_string()))? {
+        match field.name().unwrap_or("") {
+            "files" => {
+                let fname = field.file_name().unwrap_or("file").to_string();
+                let data = field.bytes().await.map_err(|e| err(StatusCode::BAD_REQUEST, e.to_string()))?;
+                files.push((fname, data));
+            }
+            "metadata" => {
+                let text = field.text().await.map_err(|e| err(StatusCode::BAD_REQUEST, e.to_string()))?;
+                metadata = serde_json::from_str(&text)
+                    .map_err(|e| err(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+            }
+            _ => {}
+        }
+    }
+    if files.is_empty() || metadata.is_empty() {
+        return Err(err(StatusCode::UNPROCESSABLE_ENTITY, "need both files and metadata".into()));
+    }
+
+    let yy = school_year_yy();
+    let now_ts = Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+    let now_date = Local::now().format("%-d.%-m.%Y").to_string();
+
+    let mut tx = state.pool.begin().await.map_err(db_err)?;
+    let mut saved: Vec<String> = Vec::new();
+    for m in &metadata {
+        if m.file_index >= files.len() {
+            return Err(err(StatusCode::UNPROCESSABLE_ENTITY, "file_index out of range".into()));
+        }
+        let part = m.document_part.clone().unwrap_or_default();
+        let tr = m.translation_code.clone().unwrap_or_default();
+        if !part.is_empty() && !code_exists(&mut *tx, "competition_document_part", &part).await.map_err(db_err)? {
+            return Err(err(StatusCode::UNPROCESSABLE_ENTITY, format!("unknown document_part: {part}")));
+        }
+        if !code_exists(&mut *tx, "competition_document_type", &m.document_type).await.map_err(db_err)? {
+            return Err(err(StatusCode::UNPROCESSABLE_ENTITY, format!("unknown document_type: {}", m.document_type)));
+        }
+        if !valid_ext(&m.document_ext) {
+            return Err(err(StatusCode::UNPROCESSABLE_ENTITY, format!("bad ext: {}", m.document_ext)));
+        }
+        if !tr.is_empty() && !valid_translation(&tr) {
+            return Err(err(StatusCode::UNPROCESSABLE_ENTITY, format!("bad translation: {tr}")));
+        }
+        let name = document_name(
+            &abbrev, volume, &pos_round, &category_doc,
+            if part.is_empty() { None } else { Some(&part) },
+            &m.document_type, &yy,
+            if tr.is_empty() { None } else { Some(&tr) },
+            &m.document_ext,
+        );
+        if saved.contains(&name) {
+            return Err(err(StatusCode::CONFLICT, format!("duplicate in batch: {name}")));
+        }
+        let res = sqlx::query(
+            "insert into round_document_submission \
+             (pos_code, round_code, category_code, document_part, document_type, document_ext, translation_code, original_name, updated_on) \
+             values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(&pos_code)
+        .bind(&pos_round)
+        .bind(&pos_category)
+        .bind(&part)
+        .bind(&m.document_type)
+        .bind(&m.document_ext)
+        .bind(&tr)
+        .bind(&files[m.file_index].0)
+        .bind(&now_ts)
+        .execute(&mut *tx)
+        .await;
+        match res {
+            Ok(_) => saved.push(name),
+            Err(e) => {
+                let is_unique = e
+                    .as_database_error()
+                    .map(|d| d.message().contains("UNIQUE"))
+                    .unwrap_or(false);
+                if is_unique {
+                    return Err(err(StatusCode::CONFLICT, "document already submitted".into()));
+                }
+                return Err(db_err(e));
+            }
+        }
+    }
+    sqlx::query(
+        "insert into round_category_submission_info (pos_code, round_code, category_code, received_on, updated_on) \
+         values (?, ?, ?, ?, ?) \
+         on conflict(pos_code, round_code, category_code) do update set updated_on = excluded.updated_on",
+    )
+    .bind(&pos_code)
+    .bind(&pos_round)
+    .bind(&pos_category)
+    .bind(&now_date)
+    .bind(&now_ts)
+    .execute(&mut *tx)
+    .await
+    .map_err(db_err)?;
+    tx.commit().await.map_err(db_err)?;
+
+    let dir = state
+        .document_dir
+        .join(&pos_code)
+        .join(&pos_round)
+        .join(&pos_category);
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    for (i, m) in metadata.iter().enumerate() {
+        if let Err(e) = tokio::fs::write(dir.join(&saved[i]), &files[m.file_index].1).await {
+            return Err(err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()));
+        }
+    }
+    Ok(Json(SubmitResponse { saved }))
+}
+
 #[derive(OpenApi)]
 #[openapi(
-    paths(terminovnik, podklady, enum_lookup),
-    components(schemas(TerminovnikResponse, PosGroup, CategoryRow, Cell, PodkladyResponse))
+    paths(terminovnik, podklady, enum_lookup, document_list, document_submit),
+    components(schemas(TerminovnikResponse, PosGroup, CategoryRow, Cell, PodkladyResponse, DocumentRow, SubmitResponse))
 )]
 struct ApiDoc;
 
 #[tokio::main]
 async fn main() {
     let db_path = std::env::var("NIVAM_DB").unwrap_or_else(|_| "../sqlite.db".to_string());
+    let document_dir =
+        std::path::PathBuf::from(std::env::var("DOCUMENT_DIR").unwrap_or_else(|_| "../data/pos-documents".to_string()));
     let pool = SqlitePool::connect(&db_path).await.unwrap();
 
     let app = Router::new()
         .route("/api/terminovnik", get(terminovnik))
         .route("/api/podklady/{pos_code}/{pos_round}/{pos_category}", get(podklady))
         .route("/api/enum/{schema}", get(enum_lookup))
+        .route("/api/document/{pos_code}/{pos_round}/{pos_category}/submit/", post(document_submit))
+        .route("/api/document/{pos_code}/{pos_round}/{pos_category}/submit", post(document_submit))
+        .route("/api/document/{pos_code}/{pos_round}/{pos_category}/", get(document_list))
+        .route("/api/document/{pos_code}/{pos_round}/{pos_category}", get(document_list))
         .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))
         .layer(CorsLayer::permissive())
-        .with_state(AppState { pool });
+        .with_state(AppState { pool, document_dir });
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await.unwrap();
     println!("listening on http://127.0.0.1:3000/api/terminovnik");
