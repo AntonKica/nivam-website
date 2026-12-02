@@ -251,7 +251,7 @@ Alpine.data('documents', () => ({
       if (e.parsed.raw.round !== this.context.round) mm.push('kolo');
       if (e.parsed.category_code_document !== this.categoryDocCode) mm.push('kategória');
       if (e.parsed.raw.yy !== this.yy) mm.push('šk. rok');
-      if (mm.length) errors.push('názov nesúhlasí s kontextom stránky (' + mm.join(', ') + ')');
+      if (mm.length) warnings.push('názov nesúhlasí s kontextom stránky (' + mm.join(', ') + ')');
     }
     if (!e.attrs.type) errors.push('typ materiálu je povinný');
     if (this.duplicateKeys().has(this.keyOf(e)))
