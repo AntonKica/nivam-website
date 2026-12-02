@@ -74,6 +74,7 @@ Alpine.data('podklady', () => ({
   data: null,
   loading: true,
   error: '',
+  context: { pos: '', round: '', category: '' },
   async init() {
     const parts = window.location.pathname.split('/').filter(Boolean).map(decodeURIComponent);
     // parts = ['podklady', pos, round, category]
@@ -83,6 +84,7 @@ Alpine.data('podklady', () => ({
       return;
     }
     const [, pos, round, cat] = parts;
+    this.context = { pos, round, category: cat };
     try {
       const res = await fetch(`/api/podklady/${pos}/${round}/${cat}`);
       if (res.status === 404) throw new Error('Neexistuje');

@@ -27,6 +27,9 @@
       <p>Odovzdané: <span x-text="data.submitted"></span></p>
       <p>Distribuované: <span x-text="data.distributed"></span></p>
       <p>Posledná zmena: <span x-text="data.updated"></span></p>
+      <p>
+        <a :href="'/documents/' + context.pos + '/' + context.round + '/' + context.category">Odovzdanie dokumentov →</a>
+      </p>
       <p><a href="/terminovnik.html">← späť na termínovník</a></p>
     </div>
   </template>
