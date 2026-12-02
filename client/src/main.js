@@ -253,6 +253,8 @@ Alpine.data('documents', () => ({
       if (e.parsed.raw.yy !== this.yy) mm.push('šk. rok');
       if (mm.length) warnings.push('názov nesúhlasí s kontextom stránky (' + mm.join(', ') + ')');
     }
+    const totalSize = this.entries.reduce((s, x) => s + x.file.size, 0);
+    if (totalSize > 100 * 1024 * 1024) errors.push('celková veľkosť súborov presahuje 100 MB');
     if (!e.attrs.type) errors.push('typ materiálu je povinný');
     if (this.duplicateKeys().has(this.keyOf(e)))
       errors.push('duplicita: rovnaká kombinácia časť/typ/maďarský/prípona je už v zozname');

@@ -1,6 +1,6 @@
 use axum::{
     body::Bytes,
-    extract::{Multipart, Path, State},
+    extract::{DefaultBodyLimit, Multipart, Path, State},
     http::StatusCode,
     response::Json,
     routing::{get, post},
@@ -725,8 +725,8 @@ async fn main() {
         .route("/api/terminovnik", get(terminovnik))
         .route("/api/podklady/{pos_code}/{pos_round}/{pos_category}", get(podklady))
         .route("/api/enum/{schema}", get(enum_lookup))
-        .route("/api/document/{pos_code}/{pos_round}/{pos_category}/submit/", post(document_submit))
-        .route("/api/document/{pos_code}/{pos_round}/{pos_category}/submit", post(document_submit))
+        .route("/api/document/{pos_code}/{pos_round}/{pos_category}/submit/", post(document_submit).layer(DefaultBodyLimit::max(100 * 1024 * 1024)))
+        .route("/api/document/{pos_code}/{pos_round}/{pos_category}/submit", post(document_submit).layer(DefaultBodyLimit::max(100 * 1024 * 1024)))
         .route("/api/document/{pos_code}/{pos_round}/{pos_category}/", get(document_list))
         .route("/api/document/{pos_code}/{pos_round}/{pos_category}", get(document_list))
         .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))
