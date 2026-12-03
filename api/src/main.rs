@@ -723,8 +723,8 @@ async fn round_info_get(
         ("category_code" = String, Path, description = "Category code, e.g. A")
     ),
     responses(
-        (status = 200, description = "Updated row", body = RoundInfoResponse),
-        (status = 404, description = "No row"),
+        (status = 200, description = "Created/updated row", body = RoundInfoResponse),
+        (status = 404, description = "No pos_round_category entry"),
         (status = 422, description = "Invalid payload")
     )
 )]
@@ -734,9 +734,11 @@ async fn round_info_update(
     Json(payload): Json<RoundInfoUpdate>,
 ) -> Result<Json<RoundInfoResponse>, StatusCode> {
     let row = sqlx::query_as::<_, Submission>(
-        "update round_category_submission_info \
-         set received_on = $4, distributed_on = $5, updated_on = now() \
-         where pos_code = $1 and round_code = $2 and category_code = $3 \
+        "insert into round_category_submission_info \
+         (pos_code, round_code, category_code, received_on, distributed_on, updated_on) \
+         values ($1, $2, $3, $4, $5, now()) \
+         on conflict (pos_code, round_code, category_code) do update \
+         set received_on = excluded.received_on, distributed_on = excluded.distributed_on, updated_on = now() \
          returning received_on, distributed_on, updated_on",
     )
     .bind(&pos_category)
@@ -744,10 +746,15 @@ async fn round_info_update(
     .bind(&category_code)
     .bind(payload.received_on)
     .bind(payload.distributed_on)
-    .fetch_optional(&state.pool)
+    .fetch_one(&state.pool)
     .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-    .ok_or(StatusCode::NOT_FOUND)?;
+    .map_err(|e| {
+        if e.as_database_error().map(|d| d.is_foreign_key_violation()).unwrap_or(false) {
+            StatusCode::NOT_FOUND
+        } else {
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
+    })?;
     Ok(Json(RoundInfoResponse {
         pos_code: pos_category,
         round_code,

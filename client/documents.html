@@ -19,6 +19,22 @@
 <div x-data="documents">
   <h1>Odovzdávanie dokumentov</h1>
   <p x-text="ctxInfo"></p>
+  <p>
+    <button @click="window.location.href = '/podklady/' + context.pos + '/' + context.round + '/' + context.category">
+      ← späť na podklady
+    </button>
+  </p>
+
+  <h2>Stav odovzdania a distribúcie</h2>
+  <p>
+    Odovzdané: <input type="date" x-model="riEdit.received_on" required>
+    Distribuované: <input type="date" x-model="riEdit.distributed_on">
+    <button @click="saveRoundInfo()">Ulož</button>
+  </p>
+  <template x-if="roundInfo">
+    <p>Posledná zmena: <span x-text="roundInfo.updated_on"></span></p>
+  </template>
+  <p x-text="riMessage" class="error"></p>
 
   <h2>Zoznam odovzdaných dokumentov</h2>
   <p x-show="submitted.length === 0">Zatiaľ žiadne dokumenty.</p>

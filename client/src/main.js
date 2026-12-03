@@ -116,6 +116,9 @@ Alpine.data('documents', () => ({
   submitted: [],
   entries: [],
   message: '',
+  roundInfo: null,
+  riEdit: { received_on: '', distributed_on: '' },
+  riMessage: '',
   uidSeq: 0,
   filenameRx: null,
 
@@ -129,13 +132,14 @@ Alpine.data('documents', () => ({
     [, this.context.pos, this.context.round, this.context.category] = parts;
 
     const api = `/api/document/${this.context.pos}/${this.context.round}/${this.context.category}/`;
-    const [posR, roundR, partR, typeR, catR, docR] = await Promise.all([
+    const [posR, roundR, partR, typeR, catR, docR, infoR] = await Promise.all([
       fetch('/api/enum/pos'),
       fetch('/api/enum/round'),
       fetch('/api/enum/competition-document-part'),
       fetch('/api/enum/competition-document-type'),
       fetch('/api/enum/pos-category'),
       fetch(api),
+      fetch(`/api/round-info/${this.context.pos}/${this.context.round}/${this.context.category}`),
     ]);
     const poses = await posR.json();
     this.roundCodes = await roundR.json();
@@ -144,6 +148,11 @@ Alpine.data('documents', () => ({
     const allCats = await catR.json();
     this.posInfo = poses.find(p => p.code === this.context.pos) || null;
     this.submitted = docR.ok ? await docR.json() : [];
+    if (infoR.ok) {
+      this.roundInfo = await infoR.json();
+      this.riEdit.received_on = this.toIso(this.roundInfo.received_on);
+      this.riEdit.distributed_on = this.toIso(this.roundInfo.distributed_on || '');
+    }
 
     // The filename carries category_code_document (may be '' e.g. ijso/ZaSŠ).
     this.categoryDocs = allCats.filter(c => c.pos_code === this.context.pos);
@@ -301,6 +310,39 @@ Alpine.data('documents', () => ({
   typeName(code) {
     const t = this.typeCodes.find(x => x.code === code);
     return t ? t.name : code;
+  },
+
+  /* ---------- round-info (stav odovzdania) ---------- */
+  toIso(s) {
+    if (!s) return '';
+    const [d, m, y] = s.split('.');
+    return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  },
+
+  async saveRoundInfo() {
+    if (!this.riEdit.received_on) {
+      this.riMessage = 'Dátum odovzdania je povinný.';
+      return;
+    }
+    const res = await fetch(
+      `/api/round-info/${this.context.pos}/${this.context.round}/${this.context.category}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          received_on: this.riEdit.received_on,
+          distributed_on: this.riEdit.distributed_on || null,
+        }),
+      }
+    );
+    if (res.ok) {
+      this.roundInfo = await res.json();
+      this.riEdit.received_on = this.toIso(this.roundInfo.received_on);
+      this.riEdit.distributed_on = this.toIso(this.roundInfo.distributed_on || '');
+      this.riMessage = 'Uložené.';
+    } else {
+      this.riMessage = 'Chyba pri ukladaní: ' + res.status + ' ' + (await res.text());
+    }
   },
 
   /* ---------- submission ---------- */
