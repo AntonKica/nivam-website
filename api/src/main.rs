@@ -8,69 +8,21 @@ use axum::{
 };
 use chrono::{Datelike, Local, NaiveDate, NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::error::BoxDynError;
-use sqlx::sqlite::{SqlitePool, SqliteTypeInfo, SqliteValueRef};
-use sqlx::{Column, Decode, Row, Type, TypeInfo};
+use sqlx::postgres::{PgColumn, PgPool, PgRow};
+use sqlx::{Column, Row, Type};
 use tower_http::cors::CorsLayer;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
 
-/// Date stored in sqlite as "D.M.YYYY" text (date column affinity).
-#[derive(Debug, Clone)]
-struct Date(NaiveDate);
-
-impl Date {
-    fn fmt(&self) -> String {
-        self.0.format("%-d.%-m.%Y").to_string()
-    }
+/// Display format for date columns: "D.M.YYYY".
+fn fmt_date(d: &NaiveDate) -> String {
+    d.format("%-d.%-m.%Y").to_string()
 }
 
-impl<'r> Decode<'r, sqlx::Sqlite> for Date {
-    fn decode(value: SqliteValueRef<'r>) -> Result<Self, BoxDynError> {
-        let s = <&str as Decode<sqlx::Sqlite>>::decode(value)?;
-        Ok(Date(NaiveDate::parse_from_str(s, "%d.%m.%Y")?))
-    }
-}
-
-impl Type<sqlx::Sqlite> for Date {
-    fn type_info() -> SqliteTypeInfo {
-        <String as Type<sqlx::Sqlite>>::type_info()
-    }
-}
-
-/// Timestamp stored in sqlite as text; rendered localized (sk-SK).
-#[derive(Debug, Clone)]
-struct Timestamp(NaiveDateTime);
-
-impl Timestamp {
-    fn fmt(&self) -> String {
-        use chrono::format::Locale;
-        self.0.and_utc().format_localized("%c", Locale::sk_SK).to_string()
-    }
-}
-
-impl<'r> Decode<'r, sqlx::Sqlite> for Timestamp {
-    fn decode(value: SqliteValueRef<'r>) -> Result<Self, BoxDynError> {
-        let s = <&str as Decode<sqlx::Sqlite>>::decode(value)?;
-        let dt = NaiveDateTime::parse_from_str(s, "%d.%m.%Y %H:%M:%S")
-            .or_else(|_| NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S"))
-            .or_else(|_| NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S"))
-            .or_else(|_| {
-                NaiveDate::parse_from_str(s, "%d.%m.%Y")
-                    .map(|d| d.and_hms_opt(0, 0, 0).unwrap())
-            })
-            .or_else(|_| {
-                NaiveDate::parse_from_str(s, "%Y-%m-%d")
-                    .map(|d| d.and_hms_opt(0, 0, 0).unwrap())
-            })?;
-        Ok(Timestamp(dt))
-    }
-}
-
-impl Type<sqlx::Sqlite> for Timestamp {
-    fn type_info() -> SqliteTypeInfo {
-        <String as Type<sqlx::Sqlite>>::type_info()
-    }
+/// Display format for timestamp columns, localized (sk-SK).
+fn fmt_ts(dt: &NaiveDateTime) -> String {
+    use chrono::format::Locale;
+    dt.and_utc().format_localized("%c", Locale::sk_SK).to_string()
 }
 
 #[derive(sqlx::FromRow)]
@@ -78,7 +30,7 @@ struct Pos {
     #[allow(dead_code)]
     code: String,
     name: String,
-    volume: i64,
+    volume: i16,
 }
 
 #[derive(Serialize)]
@@ -92,16 +44,16 @@ struct Prc {
     pos_code: String,
     round_code: String,
     category_code: String,
-    starts_on: Date,
-    ends_on: Option<Date>,
-    is_do: i64,
+    starts_on: NaiveDate,
+    ends_on: Option<NaiveDate>,
+    is_do: bool,
 }
 
 #[derive(sqlx::FromRow)]
 struct Submission {
-    received_on: Date,
-    distributed_on: Option<Date>,
-    updated_on: Timestamp,
+    received_on: NaiveDate,
+    distributed_on: Option<NaiveDate>,
+    updated_on: NaiveDateTime,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -157,7 +109,7 @@ struct DocumentRow {
     document_part: String,
     document_type: String,
     document_ext: String,
-    is_hungarian: i64,
+    is_hungarian: bool,
     original_name: String,
     updated_on: String,
 }
@@ -169,14 +121,14 @@ struct SubmitResponse {
 
 #[derive(Clone)]
 struct AppState {
-    pool: SqlitePool,
+    pool: PgPool,
     document_dir: std::path::PathBuf,
 }
 
 fn cell_text(p: &Prc) -> String {
-    let start = p.starts_on.fmt();
-    let end = p.ends_on.as_ref().map(|d| d.fmt()).unwrap_or_default();
-    if p.is_do == 1 {
+    let start = fmt_date(&p.starts_on);
+    let end = p.ends_on.as_ref().map(fmt_date).unwrap_or_default();
+    if p.is_do {
         if end.is_empty() {
             format!("do {start}")
         } else {
@@ -207,7 +159,7 @@ fn school_year_yy() -> String {
 /// `{abbrev}{volume}{round}{category}{part?}{type}{yy}{m?}.{ext}`
 fn document_name(
     abbrev: &str,
-    volume: i64,
+    volume: i16,
     round: &str,
     category: &str,
     part: Option<&str>,
@@ -231,22 +183,22 @@ fn valid_ext(ext: &str) -> bool {
 
 async fn code_exists<'c, E>(ex: E, table: &str, code: &str) -> Result<bool, sqlx::Error>
 where
-    E: sqlx::Executor<'c, Database = sqlx::Sqlite>,
+    E: sqlx::Executor<'c, Database = sqlx::Postgres>,
 {
     let table = match table {
         "competition_document_part" | "competition_document_type" => table,
         _ => return Ok(false),
     };
-    let n = sqlx::query_scalar::<_, i64>(&format!("select count(*) from {table} where code = ?"))
+    let n = sqlx::query_scalar::<_, i64>(&format!("select count(*) from {table} where code = $1"))
         .bind(code)
         .fetch_one(ex)
         .await?;
     Ok(n > 0)
 }
 
-async fn prc_exists(pool: &SqlitePool, pos: &str, round: &str, cat: &str) -> Result<bool, sqlx::Error> {
+async fn prc_exists(pool: &PgPool, pos: &str, round: &str, cat: &str) -> Result<bool, sqlx::Error> {
     let n = sqlx::query_scalar::<_, i64>(
-        "select count(*) from pos_round_category where pos_code = ? and round_code = ? and category_code = ?",
+        "select count(*) from pos_round_category where pos_code = $1 and round_code = $2 and category_code = $3",
     )
     .bind(pos)
     .bind(round)
@@ -374,13 +326,13 @@ async fn podklady(
     State(state): State<AppState>,
     Path((pos_code, pos_round, pos_category)): Path<(String, String, String)>,
 ) -> Result<Json<PodkladyResponse>, StatusCode> {
-    let pos = sqlx::query_as::<_, Pos>("select code, name, volume from pos where code = ?")
+    let pos = sqlx::query_as::<_, Pos>("select code, name, volume from pos where code = $1")
         .bind(&pos_code)
         .fetch_optional(&state.pool)
         .await
         .unwrap()
         .ok_or(StatusCode::NOT_FOUND)?;
-    let round = sqlx::query_as::<_, (String, String)>("select code, name from round where code = ?")
+    let round = sqlx::query_as::<_, (String, String)>("select code, name from round where code = $1")
         .bind(&pos_round)
         .fetch_optional(&state.pool)
         .await
@@ -389,7 +341,7 @@ async fn podklady(
     let prc = sqlx::query_as::<_, Prc>(
         "select pos_code, round_code, category_code, starts_on, ends_on, is_do \
          from pos_round_category \
-         where pos_code = ? and round_code = ? and category_code = ?",
+         where pos_code = $1 and round_code = $2 and category_code = $3",
     )
     .bind(&pos_code)
     .bind(&pos_round)
@@ -400,7 +352,7 @@ async fn podklady(
 
     let sub = sqlx::query_as::<_, Submission>(
         "select received_on, distributed_on, updated_on from round_category_submission_info \
-         where pos_code = ? and round_code = ? and category_code = ?",
+         where pos_code = $1 and round_code = $2 and category_code = $3",
     )
     .bind(&pos_code)
     .bind(&pos_round)
@@ -412,17 +364,17 @@ async fn podklady(
     let dash = || "-".to_string();
     let (submitted, distributed, updated) = match &sub {
         Some(s) => (
-            s.received_on.fmt(),
-            s.distributed_on.as_ref().map(|d| d.fmt()).unwrap_or_else(dash),
-            s.updated_on.fmt(),
+            fmt_date(&s.received_on),
+            s.distributed_on.as_ref().map(fmt_date).unwrap_or_else(dash),
+            fmt_ts(&s.updated_on),
         ),
         None => (dash(), dash(), dash()),
     };
 
     let termin = match &prc {
         Some(p) => match &p.ends_on {
-            Some(e) => format!("{} - {}", p.starts_on.fmt(), e.fmt()),
-            None => p.starts_on.fmt(),
+            Some(e) => format!("{} - {}", fmt_date(&p.starts_on), fmt_date(e)),
+            None => fmt_date(&p.starts_on),
         },
         None => String::new(),
     };
@@ -482,31 +434,57 @@ async fn enum_lookup(
     Ok(Json(out))
 }
 
-fn col_to_json(
-    row: &sqlx::sqlite::SqliteRow,
-    i: usize,
-    col: &sqlx::sqlite::SqliteColumn,
-) -> serde_json::Value {
-    match col.type_info().name() {
-        "INTEGER" => row
-            .try_get::<Option<i64>, _>(i)
+fn col_to_json(row: &PgRow, i: usize, col: &PgColumn) -> serde_json::Value {
+    let null = serde_json::Value::Null;
+    let ti = col.type_info().clone();
+    if ti == <bool as Type<sqlx::Postgres>>::type_info() {
+        row.try_get::<Option<bool>, _>(i)
             .ok()
             .flatten()
             .map(serde_json::Value::from)
-            .unwrap_or(serde_json::Value::Null),
-        "REAL" => row
-            .try_get::<Option<f64>, _>(i)
+            .unwrap_or(null)
+    } else if ti == <i16 as Type<sqlx::Postgres>>::type_info() {
+        row.try_get::<Option<i16>, _>(i)
+            .ok()
+            .flatten()
+            .map(|v| serde_json::Value::from(v as i64))
+            .unwrap_or(null)
+    } else if ti == <i32 as Type<sqlx::Postgres>>::type_info()
+        || ti == <i64 as Type<sqlx::Postgres>>::type_info()
+    {
+        row.try_get::<Option<i64>, _>(i)
             .ok()
             .flatten()
             .map(serde_json::Value::from)
-            .unwrap_or(serde_json::Value::Null),
-        "TEXT" => row
-            .try_get::<Option<String>, _>(i)
+            .unwrap_or(null)
+    } else if ti == <f32 as Type<sqlx::Postgres>>::type_info()
+        || ti == <f64 as Type<sqlx::Postgres>>::type_info()
+    {
+        row.try_get::<Option<f64>, _>(i)
             .ok()
             .flatten()
             .map(serde_json::Value::from)
-            .unwrap_or(serde_json::Value::Null),
-        _ => serde_json::Value::Null,
+            .unwrap_or(null)
+    } else if ti == <NaiveDate as Type<sqlx::Postgres>>::type_info() {
+        row.try_get::<Option<NaiveDate>, _>(i)
+            .ok()
+            .flatten()
+            .map(|d| serde_json::Value::from(d.format("%Y-%m-%d").to_string()))
+            .unwrap_or(null)
+    } else if ti == <NaiveDateTime as Type<sqlx::Postgres>>::type_info()
+        || ti == <chrono::DateTime<Utc> as Type<sqlx::Postgres>>::type_info()
+    {
+        row.try_get::<Option<NaiveDateTime>, _>(i)
+            .ok()
+            .flatten()
+            .map(|dt| serde_json::Value::from(dt.format("%Y-%m-%d %H:%M:%S").to_string()))
+            .unwrap_or(null)
+    } else {
+        row.try_get::<Option<String>, _>(i)
+            .ok()
+            .flatten()
+            .map(serde_json::Value::from)
+            .unwrap_or(null)
     }
 }
 
@@ -535,9 +513,9 @@ async fn document_list(
     }
     let rows = sqlx::query_as::<_, DocumentRow>(
         "select pos_code, round_code, category_code, document_part, document_type, \
-               document_ext, is_hungarian, original_name, updated_on \
+               document_ext, is_hungarian, original_name, to_char(updated_on, 'DD.MM.YYYY HH24:MI:SS') as updated_on \
          from round_document_submission \
-         where pos_code = ? and round_code = ? and category_code = ? \
+         where pos_code = $1 and round_code = $2 and category_code = $3 \
          order by document_part, document_type, is_hungarian, document_ext",
     )
     .bind(&pos_code)
@@ -576,8 +554,8 @@ async fn document_submit(
     if !prc_exists(&state.pool, &pos_code, &pos_round, &pos_category).await.map_err(db_err)? {
         return Err(err(StatusCode::NOT_FOUND, "no pos_round_category entry".into()));
     }
-    let (abbrev, volume) = sqlx::query_as::<_, (String, i64)>(
-        "select abbrev, volume from pos where code = ?",
+    let (abbrev, volume) = sqlx::query_as::<_, (String, i16)>(
+        "select abbrev, volume from pos where code = $1",
     )
     .bind(&pos_code)
     .fetch_optional(&state.pool)
@@ -586,7 +564,7 @@ async fn document_submit(
     .ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown pos".into()))?;
     // Filename-safe category code (may be '' e.g. for ijso/ZaSŠ).
     let category_doc = sqlx::query_scalar::<_, String>(
-        "select category_code_document from pos_category where pos_code = ? and category_code = ?",
+        "select category_code_document from pos_category where pos_code = $1 and category_code = $2",
     )
     .bind(&pos_code)
     .bind(&pos_category)
@@ -617,8 +595,8 @@ async fn document_submit(
     }
 
     let yy = school_year_yy();
-    let now_ts = Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
-    let now_date = Local::now().format("%-d.%-m.%Y").to_string();
+    let now_ts = Utc::now().naive_utc();
+    let now_date = Local::now().date_naive();
 
     let mut tx = state.pool.begin().await.map_err(db_err)?;
     let mut saved: Vec<String> = Vec::new();
@@ -649,7 +627,7 @@ async fn document_submit(
         let res = sqlx::query(
             "insert into round_document_submission \
              (pos_code, round_code, category_code, document_part, document_type, document_ext, is_hungarian, original_name, updated_on) \
-             values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
         )
         .bind(&pos_code)
         .bind(&pos_round)
@@ -657,7 +635,7 @@ async fn document_submit(
         .bind(&part)
         .bind(&m.document_type)
         .bind(&m.document_ext)
-        .bind(m.is_hungarian as i64)
+        .bind(m.is_hungarian)
         .bind(&files[m.file_index].0)
         .bind(&now_ts)
         .execute(&mut *tx)
@@ -667,7 +645,7 @@ async fn document_submit(
             Err(e) => {
                 let is_unique = e
                     .as_database_error()
-                    .map(|d| d.message().contains("UNIQUE"))
+                    .map(|d| d.is_unique_violation())
                     .unwrap_or(false);
                 if is_unique {
                     return Err(err(StatusCode::CONFLICT, "document already submitted".into()));
@@ -678,7 +656,7 @@ async fn document_submit(
     }
     sqlx::query(
         "insert into round_category_submission_info (pos_code, round_code, category_code, received_on, updated_on) \
-         values (?, ?, ?, ?, ?) \
+         values ($1, $2, $3, $4, $5) \
          on conflict(pos_code, round_code, category_code) do update set updated_on = excluded.updated_on",
     )
     .bind(&pos_code)
@@ -716,10 +694,12 @@ struct ApiDoc;
 
 #[tokio::main]
 async fn main() {
-    let db_path = std::env::var("NIVAM_DB").unwrap_or_else(|_| "../sqlite.db".to_string());
+    let database_url = std::env::var("DATABASE_URL")
+        .unwrap_or_else(|_| "postgres://nivam_website_user@localhost/nivam_website_local".to_string());
     let document_dir =
         std::path::PathBuf::from(std::env::var("DOCUMENT_DIR").unwrap_or_else(|_| "../data/pos-documents".to_string()));
-    let pool = SqlitePool::connect(&db_path).await.unwrap();
+    let bind = std::env::var("API_BIND").unwrap_or_else(|_| "127.0.0.1:3000".to_string());
+    let pool = PgPool::connect(&database_url).await.unwrap();
 
     let app = Router::new()
         .route("/api/terminovnik", get(terminovnik))
@@ -733,7 +713,7 @@ async fn main() {
         .layer(CorsLayer::permissive())
         .with_state(AppState { pool, document_dir });
 
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await.unwrap();
-    println!("listening on http://127.0.0.1:3000/api/terminovnik");
+    let listener = tokio::net::TcpListener::bind(&bind).await.unwrap();
+    println!("listening on http://{bind}/api/terminovnik");
     axum::serve(listener, app).await.unwrap();
 }

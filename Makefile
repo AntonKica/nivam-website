@@ -1,6 +1,6 @@
-DB := sqlite.db
-DATABASE_URL := sqlite://$(DB)?mode=rwc
+DATABASE_URL := postgres://nivam_website_user@localhost/nivam_website_local
 MIGRATIONS := api/migrations
+PSQL := psql "$(DATABASE_URL)" -v ON_ERROR_STOP=1
 
 .PHONY: db-setup db-migrate db-revert db-seed db-clean api api-watch client
 
@@ -14,24 +14,29 @@ db-revert:
 	DATABASE_URL=$(DATABASE_URL) sqlx migrate revert --source $(MIGRATIONS)
 
 db-seed:
-	sqlite3 $(DB) ".import --csv --skip 1 enums/pos_enum.csv pos" \
-		".import --csv --skip 1 enums/round_enum.csv round" \
-		".import --csv --skip 1 enums/competition_document_part_enum.csv competition_document_part" \
-		"insert into competition_document_part (code, name) values ('', 'žiadna časť')" \
-		".import --csv --skip 1 enums/competition_document_type_enum.csv competition_document_type" \
-		"create temp table prc_src (pos_code text, round_code text, category_code text, starts_on text, ends_on text, is_do text, has_mtz text)" \
-		".import --csv --skip 1 enums/pos_round_category.csv prc_src" \
-		"insert into pos_round_category select pos_code, round_code, category_code, starts_on, nullif(ends_on, ''), is_do = 'true', has_mtz = 'true' from prc_src" \
-		".import --csv --skip 1 enums/pos_category.csv pos_category" \
+	$(PSQL) \
+		-c "\copy pos (code, human_code, name, abbrev, volume, activity_code) from 'enums/pos_enum.csv' with (format csv, header true)" \
+		-c "\copy round (code, human_code, name) from 'enums/round_enum.csv' with (format csv, header true)" \
+		-c "\copy competition_document_part (code, name) from 'enums/competition_document_part_enum.csv' with (format csv, header true)" \
+		-c "insert into competition_document_part (code, name) values ('', 'žiadna časť')" \
+		-c "\copy competition_document_type (code, name) from 'enums/competition_document_type_enum.csv' with (format csv, header true)" \
+		-c "create table pos_category_src (pos_code text, category_code text, category_code_document text)" \
+		-c "\copy pos_category_src from 'enums/pos_category.csv' with (format csv, header true)" \
+		-c "insert into pos_category select pos_code, category_code, coalesce(category_code_document, '') from pos_category_src" \
+		-c "drop table pos_category_src" \
+		-c "create table prc_src (pos_code text, round_code text, category_code text, starts_on text, ends_on text, is_do text, has_mtz text)" \
+		-c "\copy prc_src from 'enums/pos_round_category.csv' with (format csv, header true)" \
+		-c "insert into pos_round_category select pos_code, round_code, category_code, to_date(starts_on, 'DD.MM.YYYY'), to_date(nullif(ends_on, ''), 'DD.MM.YYYY'), is_do::boolean, has_mtz::boolean from prc_src" \
+		-c "drop table prc_src"
 
 db-clean:
-	rm -f $(DB)
+	$(PSQL) -c "drop schema public cascade; create schema public;"
 
 api:
-	cd api && NIVAM_DB=../$(DB) DOCUMENT_DIR=../data/pos-documents cargo run
+	cd api && DATABASE_URL=$(DATABASE_URL) DOCUMENT_DIR=../data/pos-documents cargo run
 
 api-watch:
-	cd api && NIVAM_DB=../$(DB) DOCUMENT_DIR=../data/pos-documents cargo watch -x run
+	cd api && DATABASE_URL=$(DATABASE_URL) DOCUMENT_DIR=../data/pos-documents cargo watch -x run
 
 client:
 	cd client && npm run dev

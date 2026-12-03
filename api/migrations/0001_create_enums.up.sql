@@ -1,4 +1,4 @@
--- 0001_create_enums.up.sql (SQLite dialect)
+-- 0001_create_enums.up.sql (PostgreSQL dialect)
 -- Lookup tables for enums/pos_enum.csv, enums/round_enum.csv,
 -- enums/pos_round_category.csv, enums/competition_document_part_enum.csv,
 -- enums/competition_document_type_enum.csv.
@@ -18,8 +18,8 @@ create table pos (
     human_code    text not null unique,
     name          text not null,
     abbrev        text,
-    volume        integer check (volume > 0),
-    activity_code integer
+    volume        smallint not null check (volume > 0),
+    activity_code smallint
 );
 
 create table round (
@@ -27,22 +27,22 @@ create table round (
     human_code text not null unique,
     name       text not null unique
 );
+
 create table pos_category (
-    pos_code      text    not null references pos (code),
-    category_code text    not null,
-    category_code_document text    not null,
+    pos_code                 text not null references pos (code),
+    category_code            text not null,
+    category_code_document   text not null,
     primary key (pos_code, category_code)
 );
 
 create table pos_round_category (
-    pos_code      text    not null references pos (code),
-    round_code    text    not null,
+    pos_code      text    not null,
+    round_code    text    not null references round (code),
     category_code text    not null,
     starts_on     date    not null,
     ends_on       date,
-    is_do         integer not null check (is_do in (0, 1)),
-    has_mtz       integer not null check (has_mtz in (0, 1)),
-    primary key (pos_code, round_code, category_code)
-    foreign key (pos_code, category_code) references pos_category(pos_code, category_code)
+    is_do         boolean not null,
+    has_mtz       boolean not null,
+    primary key (pos_code, round_code, category_code),
+    foreign key (pos_code, category_code) references pos_category (pos_code, category_code)
 );
-                        
