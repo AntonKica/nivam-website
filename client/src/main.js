@@ -49,7 +49,7 @@ Alpine.data('terminovnik', () => ({
         for (const c of g.categories) {
           const byRound = Object.fromEntries(c.cells.map(cell => [cell.round_code, cell]));
           const cells = this.rounds.map(r => byRound[r.code] || {
-            round_code: r.code, text: '', href: '', done: false,
+            round_code: r.code, text: '', href: '', received_on: null, distributed_on: null,
           });
           const cc = c.category_code;
           rows.push({
@@ -66,6 +66,15 @@ Alpine.data('terminovnik', () => ({
     } finally {
       this.loading = false;
     }
+  },
+
+  cellLabel(c) {
+    if (!c.text && !c.received_on && !c.distributed_on) return '';
+    return `${c.text} [${c.received_on ? 'P' : '-'}${c.distributed_on ? 'D' : '-'}]`;
+  },
+
+  cellTitle(c) {
+    return `Prijaté: ${c.received_on || '-'}\nDistribuované: ${c.distributed_on || '-'}`;
   },
 }));
 

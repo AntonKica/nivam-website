@@ -79,7 +79,8 @@ struct Cell {
     round_code: String,
     text: String,
     href: String,
-    done: bool,
+    received_on: Option<String>,
+    distributed_on: Option<String>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -255,14 +256,16 @@ async fn terminovnik(State(state): State<AppState>) -> Json<TerminovnikResponse>
     .await
     .unwrap();
 
-    let submissions: std::collections::HashSet<(String, String, String)> =
-        sqlx::query_as::<_, (String, String, String)>(
-            "select pos_code, round_code, category_code from round_category_submission_info",
+    let submissions: std::collections::HashMap<(String, String, String), (NaiveDate, Option<NaiveDate>)> =
+        sqlx::query_as::<_, (String, String, String, NaiveDate, Option<NaiveDate>)>(
+            "select pos_code, round_code, category_code, received_on, distributed_on \
+             from round_category_submission_info",
         )
         .fetch_all(pool)
         .await
         .unwrap()
         .into_iter()
+        .map(|(p, r, c, received, distributed)| ((p, r, c), (received, distributed)))
         .collect();
 
     let round_heads: Vec<RoundHead> = rounds
@@ -291,21 +294,26 @@ async fn terminovnik(State(state): State<AppState>) -> Json<TerminovnikResponse>
                             && x.round_code == r.code
                             && x.category_code == p.category_code
                     }) {
-                        Some(x) => Cell {
-                            round_code: r.code.clone(),
-                            text: cell_text(x),
-                            href: format!(
-                                "/podklady/{}/{}/{}",
-                                pos_code, r.code, p.category_code
-                            ),
-                            done: submissions
-                                .contains(&(pos_code.clone(), r.code.clone(), p.category_code.clone())),
-                        },
+                        Some(x) => {
+                            let sub = submissions
+                                .get(&(pos_code.clone(), r.code.clone(), p.category_code.clone()));
+                            Cell {
+                                round_code: r.code.clone(),
+                                text: cell_text(x),
+                                href: format!(
+                                    "/podklady/{}/{}/{}",
+                                    pos_code, r.code, p.category_code
+                                ),
+                                received_on: sub.map(|(recv, _)| fmt_date(recv)),
+                                distributed_on: sub.and_then(|(_, dist)| dist.as_ref().map(fmt_date)),
+                            }
+                        }
                         None => Cell {
                             round_code: r.code.clone(),
                             text: String::new(),
                             href: String::new(),
-                            done: false,
+                            received_on: None,
+                            distributed_on: None,
                         },
                     }
                 })

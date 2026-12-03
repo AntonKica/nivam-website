@@ -41,8 +41,8 @@
               x-text="row.kind === 'pos' ? row.title : row.label"></td>
           <template x-for="(cell, i) in row.cells" :key="cell.href || i">
             <td class="date">
-              <a x-show="cell.href" :href="cell.href"><span x-text="cell.text"></span><span x-show="cell.done">✅</span></a>
-              <span x-show="!cell.href"><span x-text="cell.text"></span><span x-show="cell.done">✅</span></span>
+              <a x-show="cell.href" :href="cell.href" :title="cellTitle(cell)"><span x-text="cellLabel(cell)"></span></a>
+              <span x-show="!cell.href" :title="cellTitle(cell)"><span x-text="cellLabel(cell)"></span></span>
             </td>
           </template>
         </tr>
