@@ -56,6 +56,24 @@ struct Submission {
     updated_on: NaiveDateTime,
 }
 
+#[derive(Deserialize, utoipa::ToSchema)]
+struct RoundInfoUpdate {
+    #[schema(value_type = String, example = "2027-01-15")]
+    received_on: NaiveDate,
+    #[schema(value_type = String, example = "2027-02-01")]
+    distributed_on: Option<NaiveDate>,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+struct RoundInfoResponse {
+    pos_code: String,
+    round_code: String,
+    category_code: String,
+    received_on: String,
+    distributed_on: Option<String>,
+    updated_on: String,
+}
+
 #[derive(Serialize, utoipa::ToSchema)]
 struct Cell {
     round_code: String,
@@ -87,9 +105,6 @@ struct PodkladyResponse {
     round_label: String,
     category_code: String,
     termin: String,
-    submitted: String,
-    distributed: String,
-    updated: String,
 }
 
 #[derive(Deserialize)]
@@ -350,27 +365,6 @@ async fn podklady(
     .await
     .unwrap();
 
-    let sub = sqlx::query_as::<_, Submission>(
-        "select received_on, distributed_on, updated_on from round_category_submission_info \
-         where pos_code = $1 and round_code = $2 and category_code = $3",
-    )
-    .bind(&pos_code)
-    .bind(&pos_round)
-    .bind(&pos_category)
-    .fetch_optional(&state.pool)
-    .await
-    .unwrap();
-
-    let dash = || "-".to_string();
-    let (submitted, distributed, updated) = match &sub {
-        Some(s) => (
-            fmt_date(&s.received_on),
-            s.distributed_on.as_ref().map(fmt_date).unwrap_or_else(dash),
-            fmt_ts(&s.updated_on),
-        ),
-        None => (dash(), dash(), dash()),
-    };
-
     let termin = match &prc {
         Some(p) => match &p.ends_on {
             Some(e) => format!("{} - {}", fmt_date(&p.starts_on), fmt_date(e)),
@@ -385,9 +379,6 @@ async fn podklady(
         round_label: capitalize(&round.1),
         category_code: pos_category,
         termin,
-        submitted,
-        distributed,
-        updated,
     }))
 }
 
@@ -685,10 +676,92 @@ async fn document_submit(
     Ok(Json(SubmitResponse { saved }))
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/round-info/{pos_category}/{round_code}/{category_code}",
+    params(
+        ("pos_category" = String, Path, description = "POS code, e.g. mo"),
+        ("round_code" = String, Path, description = "Round code, e.g. dk"),
+        ("category_code" = String, Path, description = "Category code, e.g. A")
+    ),
+    responses(
+        (status = 200, description = "Submission info row", body = RoundInfoResponse),
+        (status = 404, description = "No row")
+    )
+)]
+async fn round_info_get(
+    State(state): State<AppState>,
+    Path((pos_category, round_code, category_code)): Path<(String, String, String)>,
+) -> Result<Json<RoundInfoResponse>, StatusCode> {
+    let row = sqlx::query_as::<_, Submission>(
+        "select received_on, distributed_on, updated_on from round_category_submission_info \
+         where pos_code = $1 and round_code = $2 and category_code = $3",
+    )
+    .bind(&pos_category)
+    .bind(&round_code)
+    .bind(&category_code)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .ok_or(StatusCode::NOT_FOUND)?;
+    Ok(Json(RoundInfoResponse {
+        pos_code: pos_category,
+        round_code,
+        category_code,
+        received_on: fmt_date(&row.received_on),
+        distributed_on: row.distributed_on.as_ref().map(fmt_date),
+        updated_on: fmt_ts(&row.updated_on),
+    }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/round-info/{pos_category}/{round_code}/{category_code}",
+    params(
+        ("pos_category" = String, Path, description = "POS code, e.g. mo"),
+        ("round_code" = String, Path, description = "Round code, e.g. dk"),
+        ("category_code" = String, Path, description = "Category code, e.g. A")
+    ),
+    responses(
+        (status = 200, description = "Updated row", body = RoundInfoResponse),
+        (status = 404, description = "No row"),
+        (status = 422, description = "Invalid payload")
+    )
+)]
+async fn round_info_update(
+    State(state): State<AppState>,
+    Path((pos_category, round_code, category_code)): Path<(String, String, String)>,
+    Json(payload): Json<RoundInfoUpdate>,
+) -> Result<Json<RoundInfoResponse>, StatusCode> {
+    let row = sqlx::query_as::<_, Submission>(
+        "update round_category_submission_info \
+         set received_on = $4, distributed_on = $5, updated_on = now() \
+         where pos_code = $1 and round_code = $2 and category_code = $3 \
+         returning received_on, distributed_on, updated_on",
+    )
+    .bind(&pos_category)
+    .bind(&round_code)
+    .bind(&category_code)
+    .bind(payload.received_on)
+    .bind(payload.distributed_on)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .ok_or(StatusCode::NOT_FOUND)?;
+    Ok(Json(RoundInfoResponse {
+        pos_code: pos_category,
+        round_code,
+        category_code,
+        received_on: fmt_date(&row.received_on),
+        distributed_on: row.distributed_on.as_ref().map(fmt_date),
+        updated_on: fmt_ts(&row.updated_on),
+    }))
+}
+
 #[derive(OpenApi)]
 #[openapi(
-    paths(terminovnik, podklady, enum_lookup, document_list, document_submit),
-    components(schemas(TerminovnikResponse, PosGroup, CategoryRow, Cell, PodkladyResponse, DocumentRow, SubmitResponse))
+    paths(terminovnik, podklady, enum_lookup, document_list, document_submit, round_info_get, round_info_update),
+    components(schemas(TerminovnikResponse, PosGroup, CategoryRow, Cell, PodkladyResponse, DocumentRow, SubmitResponse, RoundInfoResponse, RoundInfoUpdate))
 )]
 struct ApiDoc;
 
@@ -709,6 +782,8 @@ async fn main() {
         .route("/api/document/{pos_code}/{pos_round}/{pos_category}/submit", post(document_submit).layer(DefaultBodyLimit::max(100 * 1024 * 1024)))
         .route("/api/document/{pos_code}/{pos_round}/{pos_category}/", get(document_list))
         .route("/api/document/{pos_code}/{pos_round}/{pos_category}", get(document_list))
+        .route("/api/round-info/{pos_category}/{round_code}/{category_code}", get(round_info_get))
+        .route("/api/round-info/{pos_category}/{round_code}/{category_code}", post(round_info_update))
         .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))
         .layer(CorsLayer::permissive())
         .with_state(AppState { pool, document_dir });

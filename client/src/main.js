@@ -72,6 +72,7 @@ Alpine.data('terminovnik', () => ({
 // Detail page: /podklady/:pos/:round/:category
 Alpine.data('podklady', () => ({
   data: null,
+  info: null,
   loading: true,
   error: '',
   context: { pos: '', round: '', category: '' },
@@ -86,10 +87,14 @@ Alpine.data('podklady', () => ({
     const [, pos, round, cat] = parts;
     this.context = { pos, round, category: cat };
     try {
-      const res = await fetch(`/api/podklady/${pos}/${round}/${cat}`);
+      const [res, infoRes] = await Promise.all([
+        fetch(`/api/podklady/${pos}/${round}/${cat}`),
+        fetch(`/api/round-info/${pos}/${round}/${cat}`),
+      ]);
       if (res.status === 404) throw new Error('Neexistuje');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       this.data = await res.json();
+      this.info = infoRes.ok ? await infoRes.json() : null;
     } catch (e) {
       this.error = String(e);
     } finally {

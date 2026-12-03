@@ -24,9 +24,14 @@
       <p>Kategória: <span x-text="data.category_code"></span></p>
       <p x-show="data.termin">Termín: <span x-text="data.termin"></span></p>
       <h2>Aktuálny stav</h2>
-      <p>Odovzdané: <span x-text="data.submitted"></span></p>
-      <p>Distribuované: <span x-text="data.distributed"></span></p>
-      <p>Posledná zmena: <span x-text="data.updated"></span></p>
+      <template x-if="info">
+        <div>
+          <p>Odovzdané: <span x-text="info.received_on"></span></p>
+          <p>Distribuované: <span x-text="info.distributed_on || '-'"></span></p>
+          <p>Posledná zmena: <span x-text="info.updated_on"></span></p>
+        </div>
+      </template>
+      <p x-show="!info">Zatiaľ žiadne údaje.</p>
       <p>
         <a :href="'/documents/' + context.pos + '/' + context.round + '/' + context.category">Odovzdanie dokumentov →</a>
       </p>

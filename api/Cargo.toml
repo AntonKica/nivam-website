@@ -9,7 +9,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs"] }
 sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "chrono"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-chrono = { version = "0.4", features = ["unstable-locales"] }
+chrono = { version = "0.4", features = ["unstable-locales", "serde"] }
 tower-http = { version = "0.6", features = ["cors"] }
 utoipa = { version = "5", features = ["axum_extras"] }
 utoipa-swagger-ui = { version = "9", features = ["axum"] }
