@@ -40,7 +40,7 @@
   <p x-show="submitted.length === 0">Zatiaľ žiadne dokumenty.</p>
   <table x-show="submitted.length > 0" border="1">
     <thead>
-      <tr><th>súbor</th><th>pôvodný názov</th><th>časť materiálu</th><th>typ materiálu</th><th>maďarský</th><th>prípona</th><th>posledná zmena</th></tr>
+      <tr><th>súbor</th><th>pôvodný názov</th><th>časť materiálu</th><th>typ materiálu</th><th>maďarský</th><th>prípona</th><th>posledná zmena</th><th>Akcia</th></tr>
     </thead>
     <tbody>
       <template x-for="s in submitted" :key="s.document_part + '|' + s.document_type + '|' + s.document_ext + '|' + s.is_hungarian">
@@ -52,6 +52,7 @@
           <td x-text="s.is_hungarian ? 'm' : ''"></td>
           <td x-text="s.document_ext"></td>
           <td x-text="s.updated_on"></td>
+          <td><button @click="deleteDoc(s)">vymazať</button></td>
         </tr>
       </template>
     </tbody>

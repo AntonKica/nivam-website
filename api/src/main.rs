@@ -135,6 +135,14 @@ struct SubmitResponse {
     saved: Vec<String>,
 }
 
+#[derive(Deserialize, utoipa::ToSchema)]
+struct DocumentDelete {
+    document_part: String,
+    document_type: String,
+    document_ext: String,
+    is_hungarian: bool,
+}
+
 #[derive(Clone)]
 struct AppState {
     pool: PgPool,
@@ -685,6 +693,47 @@ async fn document_submit(
 }
 
 #[utoipa::path(
+    delete,
+    path = "/api/document/{pos_code}/{pos_round}/{pos_category}",
+    params(
+        ("pos_code" = String, Path, description = "POS code, e.g. mo"),
+        ("pos_round" = String, Path, description = "Round code, e.g. dk"),
+        ("pos_category" = String, Path, description = "Category code, e.g. A")
+    ),
+    request_body = DocumentDelete,
+    responses(
+        (status = 200, description = "Row deleted"),
+        (status = 404, description = "No matching row"),
+        (status = 422, description = "Invalid payload")
+    )
+)]
+async fn document_delete(
+    State(state): State<AppState>,
+    Path((pos_code, pos_round, pos_category)): Path<(String, String, String)>,
+    Json(payload): Json<DocumentDelete>,
+) -> Result<StatusCode, StatusCode> {
+    let res = sqlx::query(
+        "delete from round_document_submission \
+         where pos_code = $1 and round_code = $2 and category_code = $3 \
+           and document_part = $4 and document_type = $5 and document_ext = $6 and is_hungarian = $7",
+    )
+    .bind(&pos_code)
+    .bind(&pos_round)
+    .bind(&pos_category)
+    .bind(&payload.document_part)
+    .bind(&payload.document_type)
+    .bind(&payload.document_ext)
+    .bind(payload.is_hungarian)
+    .execute(&state.pool)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if res.rows_affected() == 0 {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    Ok(StatusCode::OK)
+}
+
+#[utoipa::path(
     get,
     path = "/api/round-info/{pos_category}/{round_code}/{category_code}",
     params(
@@ -775,8 +824,8 @@ async fn round_info_update(
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(terminovnik, podklady, enum_lookup, document_list, document_submit, round_info_get, round_info_update),
-    components(schemas(TerminovnikResponse, PosGroup, CategoryRow, Cell, PodkladyResponse, DocumentRow, SubmitResponse, RoundInfoResponse, RoundInfoUpdate))
+    paths(terminovnik, podklady, enum_lookup, document_list, document_submit, document_delete, round_info_get, round_info_update),
+    components(schemas(TerminovnikResponse, PosGroup, CategoryRow, Cell, PodkladyResponse, DocumentRow, SubmitResponse, DocumentDelete, RoundInfoResponse, RoundInfoUpdate))
 )]
 struct ApiDoc;
 
@@ -793,10 +842,8 @@ async fn main() {
         .route("/api/terminovnik", get(terminovnik))
         .route("/api/podklady/{pos_code}/{pos_round}/{pos_category}", get(podklady))
         .route("/api/enum/{schema}", get(enum_lookup))
-        .route("/api/document/{pos_code}/{pos_round}/{pos_category}/submit/", post(document_submit).layer(DefaultBodyLimit::max(100 * 1024 * 1024)))
         .route("/api/document/{pos_code}/{pos_round}/{pos_category}/submit", post(document_submit).layer(DefaultBodyLimit::max(100 * 1024 * 1024)))
-        .route("/api/document/{pos_code}/{pos_round}/{pos_category}/", get(document_list))
-        .route("/api/document/{pos_code}/{pos_round}/{pos_category}", get(document_list))
+        .route("/api/document/{pos_code}/{pos_round}/{pos_category}", get(document_list).delete(document_delete))
         .route("/api/round-info/{pos_category}/{round_code}/{category_code}", get(round_info_get))
         .route("/api/round-info/{pos_category}/{round_code}/{category_code}", post(round_info_update))
         .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))

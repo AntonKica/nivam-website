@@ -140,7 +140,7 @@ Alpine.data('documents', () => ({
     }
     [, this.context.pos, this.context.round, this.context.category] = parts;
 
-    const api = `/api/document/${this.context.pos}/${this.context.round}/${this.context.category}/`;
+    const api = `/api/document/${this.context.pos}/${this.context.round}/${this.context.category}`;
     const [posR, roundR, partR, typeR, catR, docR, infoR] = await Promise.all([
       fetch('/api/enum/pos'),
       fetch('/api/enum/round'),
@@ -366,13 +366,37 @@ Alpine.data('documents', () => ({
       is_hungarian: e.attrs.is_hungarian,
     }))));
     const res = await fetch(
-      `/api/document/${this.context.pos}/${this.context.round}/${this.context.category}/submit/`,
+      `/api/document/${this.context.pos}/${this.context.round}/${this.context.category}/submit`,
       { method: 'POST', body: fd }
     );
     if (res.ok) {
       window.location.reload();
     } else {
       this.message = 'Chyba pri odosielaní: ' + res.status + ' ' + (await res.text());
+    }
+  },
+
+  async deleteDoc(s) {
+    const res = await fetch(
+      `/api/document/${this.context.pos}/${this.context.round}/${this.context.category}`,
+      {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          document_part: s.document_part,
+          document_type: s.document_type,
+          document_ext: s.document_ext,
+          is_hungarian: !!s.is_hungarian,
+        }),
+      }
+    );
+    if (res.ok) {
+      this.submitted = this.submitted.filter(x =>
+        !(x.document_part === s.document_part && x.document_type === s.document_type &&
+          x.document_ext === s.document_ext && !!x.is_hungarian === !!s.is_hungarian));
+      this.message = 'Vymazané: ' + this.docName(s);
+    } else {
+      this.message = 'Chyba pri mazaní: ' + res.status + ' ' + (await res.text());
     }
   },
 }));
