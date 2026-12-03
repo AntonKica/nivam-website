@@ -20,9 +20,13 @@ fn fmt_date(d: &NaiveDate) -> String {
 }
 
 /// Display format for timestamp columns, localized (sk-SK).
+/// Stored timestamps are UTC; displayed in Europe/Bratislava (CET/CEST).
 fn fmt_ts(dt: &NaiveDateTime) -> String {
     use chrono::format::Locale;
-    dt.and_utc().format_localized("%c", Locale::sk_SK).to_string()
+    dt.and_utc()
+        .with_timezone(&chrono_tz::Europe::Bratislava)
+        .format_localized("%c", Locale::sk_SK)
+        .to_string()
 }
 
 #[derive(sqlx::FromRow)]
@@ -117,7 +121,7 @@ struct SubmitMeta {
     is_hungarian: bool,
 }
 
-#[derive(Serialize, utoipa::ToSchema, sqlx::FromRow)]
+#[derive(Serialize, utoipa::ToSchema)]
 struct DocumentRow {
     pos_code: String,
     round_code: String,
@@ -128,6 +132,35 @@ struct DocumentRow {
     is_hungarian: bool,
     original_name: String,
     updated_on: String,
+}
+
+#[derive(sqlx::FromRow)]
+struct DocumentRowDb {
+    pos_code: String,
+    round_code: String,
+    category_code: String,
+    document_part: String,
+    document_type: String,
+    document_ext: String,
+    is_hungarian: bool,
+    original_name: String,
+    updated_on: NaiveDateTime,
+}
+
+impl From<DocumentRowDb> for DocumentRow {
+    fn from(r: DocumentRowDb) -> Self {
+        DocumentRow {
+            pos_code: r.pos_code,
+            round_code: r.round_code,
+            category_code: r.category_code,
+            document_part: r.document_part,
+            document_type: r.document_type,
+            document_ext: r.document_ext,
+            is_hungarian: r.is_hungarian,
+            original_name: r.original_name,
+            updated_on: fmt_ts(&r.updated_on),
+        }
+    }
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -518,9 +551,9 @@ async fn document_list(
     {
         return Err(StatusCode::NOT_FOUND);
     }
-    let rows = sqlx::query_as::<_, DocumentRow>(
+    let rows = sqlx::query_as::<_, DocumentRowDb>(
         "select pos_code, round_code, category_code, document_part, document_type, \
-               document_ext, is_hungarian, original_name, to_char(updated_on, 'DD.MM.YYYY HH24:MI:SS') as updated_on \
+               document_ext, is_hungarian, original_name, updated_on \
          from round_document_submission \
          where pos_code = $1 and round_code = $2 and category_code = $3 \
          order by document_part, document_type, is_hungarian, document_ext",
@@ -531,7 +564,7 @@ async fn document_list(
     .fetch_all(&state.pool)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(Json(rows))
+    Ok(Json(rows.into_iter().map(DocumentRow::from).collect::<Vec<_>>()))
 }
 
 #[utoipa::path(
@@ -661,7 +694,7 @@ async fn document_submit(
         }
     }
     let res = sqlx::query(
-        "update round_category_submission_info set updated_on = now() \
+        "update round_category_submission_info set updated_on = now() at time zone 'UTC' \
          where pos_code = $1 and round_code = $2 and category_code = $3",
     )
     .bind(&pos_code)
@@ -674,7 +707,7 @@ async fn document_submit(
         sqlx::query(
             "insert into round_category_submission_info \
              (pos_code, round_code, category_code, received_on, updated_on) \
-             values ($1, $2, $3, now()::date, now())",
+             values ($1, $2, $3, (now() at time zone 'UTC')::date, now() at time zone 'UTC')",
         )
         .bind(&pos_code)
         .bind(&pos_round)
@@ -742,7 +775,7 @@ async fn document_delete(
         return Err(StatusCode::NOT_FOUND);
     }
     let res = sqlx::query(
-        "update round_category_submission_info set updated_on = now() \
+        "update round_category_submission_info set updated_on = now() at time zone 'UTC' \
          where pos_code = $1 and round_code = $2 and category_code = $3",
     )
     .bind(&pos_code)
@@ -818,9 +851,9 @@ async fn round_info_update(
     let row = sqlx::query_as::<_, Submission>(
         "insert into round_category_submission_info \
          (pos_code, round_code, category_code, received_on, distributed_on, updated_on) \
-         values ($1, $2, $3, $4, $5, now()) \
+         values ($1, $2, $3, $4, $5, now() at time zone 'UTC') \
          on conflict (pos_code, round_code, category_code) do update \
-         set received_on = excluded.received_on, distributed_on = excluded.distributed_on, updated_on = now() \
+         set received_on = excluded.received_on, distributed_on = excluded.distributed_on, updated_on = now() at time zone 'UTC' \
          returning received_on, distributed_on, updated_on",
     )
     .bind(&pos_category)
