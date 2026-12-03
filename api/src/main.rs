@@ -603,7 +603,6 @@ async fn document_submit(
 
     let yy = school_year_yy();
     let now_ts = Utc::now().naive_utc();
-    let now_date = Local::now().date_naive();
 
     let mut tx = state.pool.begin().await.map_err(db_err)?;
     let mut saved: Vec<String> = Vec::new();
@@ -661,19 +660,29 @@ async fn document_submit(
             }
         }
     }
-    sqlx::query(
-        "insert into round_category_submission_info (pos_code, round_code, category_code, received_on, updated_on) \
-         values ($1, $2, $3, $4, $5) \
-         on conflict(pos_code, round_code, category_code) do update set updated_on = excluded.updated_on",
+    let res = sqlx::query(
+        "update round_category_submission_info set updated_on = now() \
+         where pos_code = $1 and round_code = $2 and category_code = $3",
     )
     .bind(&pos_code)
     .bind(&pos_round)
     .bind(&pos_category)
-    .bind(&now_date)
-    .bind(&now_ts)
     .execute(&mut *tx)
     .await
     .map_err(db_err)?;
+    if res.rows_affected() == 0 {
+        sqlx::query(
+            "insert into round_category_submission_info \
+             (pos_code, round_code, category_code, received_on, updated_on) \
+             values ($1, $2, $3, now()::date, now())",
+        )
+        .bind(&pos_code)
+        .bind(&pos_round)
+        .bind(&pos_category)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_err)?;
+    }
     tx.commit().await.map_err(db_err)?;
 
     let dir = state
@@ -703,6 +712,7 @@ async fn document_submit(
     request_body = DocumentDelete,
     responses(
         (status = 200, description = "Row deleted"),
+        (status = 400, description = "No submission info row to update"),
         (status = 404, description = "No matching row"),
         (status = 422, description = "Invalid payload")
     )
@@ -712,6 +722,7 @@ async fn document_delete(
     Path((pos_code, pos_round, pos_category)): Path<(String, String, String)>,
     Json(payload): Json<DocumentDelete>,
 ) -> Result<StatusCode, StatusCode> {
+    let mut tx = state.pool.begin().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let res = sqlx::query(
         "delete from round_document_submission \
          where pos_code = $1 and round_code = $2 and category_code = $3 \
@@ -724,12 +735,26 @@ async fn document_delete(
     .bind(&payload.document_type)
     .bind(&payload.document_ext)
     .bind(payload.is_hungarian)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     if res.rows_affected() == 0 {
         return Err(StatusCode::NOT_FOUND);
     }
+    let res = sqlx::query(
+        "update round_category_submission_info set updated_on = now() \
+         where pos_code = $1 and round_code = $2 and category_code = $3",
+    )
+    .bind(&pos_code)
+    .bind(&pos_round)
+    .bind(&pos_category)
+    .execute(&mut *tx)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if res.rows_affected() == 0 {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    tx.commit().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(StatusCode::OK)
 }
 
