@@ -127,6 +127,14 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
+    # block dotfiles (.git, .env, ...) — first regex wins, so keep this above
+    # the SPA fallback locations below
+    location ~ /\. {
+       deny all;
+       access_log off;
+       log_not_found off;
+    }
+
     # SPA fallbacks (mirror client/vite.config.js)
     location / { try_files $uri $uri/ /terminovnik.html; }
     location ~ ^/podklady/ { try_files $uri /podklady.html; }
