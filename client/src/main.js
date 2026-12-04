@@ -401,4 +401,53 @@ Alpine.data('documents', () => ({
   },
 }));
 
+// Login bar (used on documents.html). Session lives in the signed
+// nivam_session cookie; /api/me resolves it to a username on page load.
+Alpine.data('auth', () => ({
+  user: null,
+  showForm: false,
+  username: '',
+  password: '',
+  error: '',
+  busy: false,
+
+  async init() {
+    try {
+      const res = await fetch('/api/me');
+      if (res.ok) this.user = (await res.json()).username;
+    } catch (e) { /* stay logged out */ }
+  },
+
+  async login() {
+    this.busy = true;
+    this.error = '';
+    try {
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: this.username, password_hash: this.password }),
+      });
+      if (res.ok) {
+        this.user = (await res.json()).username;
+        this.showForm = false;
+        this.password = '';
+      } else if (res.status === 401) {
+        this.error = 'Nesprávne meno alebo heslo.';
+      } else {
+        this.error = 'Chyba pri prihlasovaní: ' + res.status;
+      }
+    } catch (e) {
+      this.error = String(e);
+    } finally {
+      this.busy = false;
+    }
+  },
+
+  async logout() {
+    await fetch('/api/logout', { method: 'POST' });
+    this.user = null;
+    this.showForm = false;
+  },
+}));
+
 Alpine.start();

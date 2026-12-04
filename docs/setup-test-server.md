@@ -62,9 +62,12 @@ Postgres listens on localhost only by default — keep it that way.
 DATABASE_URL=postgres://nivam_website_user:<password>@localhost/nivam_website_test
 DOCUMENT_DIR=/srv/nivam/data/test
 API_BIND=127.0.0.1:3000
+SESSION_SECRET=<64 random chars, e.g. openssl rand -hex 32>
 ```
 
 `API_BIND` is host:port — test uses `3000`, prod uses `3001` (see bottom).
+`SESSION_SECRET` signs the login session cookie (must be >= 64 bytes;
+`openssl rand -hex 32` gives 64 chars — use a different one for prod).
 Never commit this file; it lives only on the server.
 
 ## 6. systemd service
@@ -154,6 +157,9 @@ git pull
 # migrate + seed (Makefile hardcodes DATABASE_URL, so override with -e)
 export DATABASE_URL=postgres://nivam_website_user:<password>@localhost/nivam_website_test
 make -e db-migrate db-seed
+# first admin user (run once)
+HASH=$(cd api && cargo run --release --example hash_password -- '<choose-password>')
+psql "$DATABASE_URL" -c "insert into app_user (username, password_hash) values ('admin', '$HASH') on conflict (username) do nothing"
 # clean previous build artifacts
 rm -rf /srv/nivam/build/api /srv/nivam/build/client client/dist
 mkdir -p /srv/nivam/build/api /srv/nivam/build/client

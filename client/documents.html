@@ -11,10 +11,30 @@
   th, td { border: 1px solid #000; padding: 2px 8px; font-size: 11pt; vertical-align: top; }
   thead th { background: #d9d9d9; }
   .error { color: #b00; }
+  .topbar { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-bottom: 8px; font-size: 11pt; }
+  .login-form { display: flex; gap: 4px; align-items: center; }
+  .login-form input { padding: 2px 6px; }
 </style>
 <script type="module" src="/src/main.js"></script>
 </head>
 <body>
+
+<div x-data="auth" class="topbar">
+  <template x-if="user">
+    <span>Prihlásený ako: <b x-text="user"></b>
+      <button @click="logout()">Odhlásiť sa</button>
+    </span>
+  </template>
+  <template x-if="!user">
+    <button @click="showForm = !showForm">Prihlásiť sa</button>
+  </template>
+  <div x-show="showForm && !user" class="login-form">
+    <input x-model="username" placeholder="Meno" autocomplete="username">
+    <input x-model="password" type="password" placeholder="Heslo" autocomplete="current-password">
+    <button @click="login()" :disabled="busy">Prihlásiť</button>
+    <span class="error" x-text="error"></span>
+  </div>
+</div>
 
 <div x-data="documents">
   <h1>Odovzdávanie dokumentov</h1>

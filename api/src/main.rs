@@ -1,11 +1,13 @@
+use argon2::{Argon2, PasswordHash, PasswordVerifier};
 use axum::{
     body::Bytes,
-    extract::{DefaultBodyLimit, Multipart, Path, State},
-    http::StatusCode,
+    extract::{DefaultBodyLimit, FromRef, FromRequestParts, Multipart, Path, State},
+    http::{request::Parts, StatusCode},
     response::Json,
     routing::{get, post},
     Router,
 };
+use axum_extra::extract::cookie::{Cookie, Key, SameSite, SignedCookieJar};
 use chrono::{Datelike, Local, NaiveDate, NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::postgres::{PgColumn, PgPool, PgRow};
@@ -180,6 +182,13 @@ struct DocumentDelete {
 struct AppState {
     pool: PgPool,
     document_dir: std::path::PathBuf,
+    cookie_key: Key,
+}
+
+impl FromRef<AppState> for Key {
+    fn from_ref(state: &AppState) -> Self {
+        state.cookie_key.clone()
+    }
 }
 
 fn cell_text(p: &Prc) -> String {
@@ -585,6 +594,7 @@ async fn document_list(
 )]
 async fn document_submit(
     State(state): State<AppState>,
+    _auth: AuthUser,
     Path((pos_code, pos_round, pos_category)): Path<(String, String, String)>,
     mut mp: Multipart,
 ) -> Result<Json<SubmitResponse>, (StatusCode, String)> {
@@ -752,6 +762,7 @@ async fn document_submit(
 )]
 async fn document_delete(
     State(state): State<AppState>,
+    _auth: AuthUser,
     Path((pos_code, pos_round, pos_category)): Path<(String, String, String)>,
     Json(payload): Json<DocumentDelete>,
 ) -> Result<StatusCode, StatusCode> {
@@ -845,6 +856,7 @@ async fn round_info_get(
 )]
 async fn round_info_update(
     State(state): State<AppState>,
+    _auth: AuthUser,
     Path((pos_category, round_code, category_code)): Path<(String, String, String)>,
     Json(payload): Json<RoundInfoUpdate>,
 ) -> Result<Json<RoundInfoResponse>, StatusCode> {
@@ -894,16 +906,144 @@ struct HealthResponse {
     )
 )]
 async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse>, StatusCode> {
-    match sqlx::query_scalar::<_, i64>("select 1").fetch_one(&state.pool).await {
+    match sqlx::query_scalar::<_, i64>("select 1::bigint").fetch_one(&state.pool).await {
         Ok(_) => Ok(Json(HealthResponse { status: "ok" })),
         Err(_) => Err(StatusCode::SERVICE_UNAVAILABLE),
     }
 }
 
+#[derive(Deserialize, utoipa::ToSchema)]
+struct LoginRequest {
+    username: String,
+    /// Plaintext password sent by the client (field name kept for client compatibility).
+    password_hash: String,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+struct LoginResponse {
+    username: String,
+}
+
+const SESSION_COOKIE: &str = "nivam_session";
+const SESSION_TTL_SECS: i64 = 7 * 24 * 60 * 60;
+
+fn session_value(user_id: i64) -> String {
+    format!("{}:{}", user_id, Utc::now().timestamp() + SESSION_TTL_SECS)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/login",
+    request_body = LoginRequest,
+    responses(
+        (status = 200, description = "Logged in; signed session cookie set", body = LoginResponse),
+        (status = 401, description = "Invalid username or password")
+    )
+)]
+async fn login(
+    State(state): State<AppState>,
+    jar: SignedCookieJar,
+    Json(payload): Json<LoginRequest>,
+) -> Result<(SignedCookieJar, Json<LoginResponse>), StatusCode> {
+    let row = sqlx::query_as::<_, (i64, String)>(
+        "select id::bigint, password_hash from app_user where username = $1",
+    )
+    .bind(&payload.username)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .ok_or(StatusCode::UNAUTHORIZED)?;
+
+    let parsed = PasswordHash::new(&row.1).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if Argon2::default()
+        .verify_password(payload.password_hash.as_bytes(), &parsed)
+        .is_err()
+    {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+
+    sqlx::query("update app_user set last_logged_in = $1 where id = $2")
+        .bind(Utc::now().naive_utc())
+        .bind(row.0)
+        .execute(&state.pool)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let jar = jar.add(
+        Cookie::build((SESSION_COOKIE, session_value(row.0)))
+            .path("/")
+            .http_only(true)
+            .same_site(SameSite::Lax)
+            .build(),
+    );
+
+    Ok((jar, Json(LoginResponse { username: payload.username })))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/logout",
+    responses((status = 200, description = "Logged out; session cookie cleared"))
+)]
+async fn logout(jar: SignedCookieJar) -> SignedCookieJar {
+    jar.remove(Cookie::build((SESSION_COOKIE, "")).path("/").build())
+}
+
+struct AuthUser {
+    id: i64,
+}
+
+impl<S> FromRequestParts<S> for AuthUser
+where
+    S: Send + Sync,
+    Key: FromRef<S>,
+{
+    type Rejection = StatusCode;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let jar = SignedCookieJar::<Key>::from_request_parts(parts, state)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        let cookie = jar.get(SESSION_COOKIE).ok_or(StatusCode::UNAUTHORIZED)?;
+        let (id, exp) = cookie.value().split_once(':').ok_or(StatusCode::UNAUTHORIZED)?;
+        let id: i64 = id.parse().map_err(|_| StatusCode::UNAUTHORIZED)?;
+        let exp: i64 = exp.parse().map_err(|_| StatusCode::UNAUTHORIZED)?;
+        if exp < Utc::now().timestamp() {
+            return Err(StatusCode::UNAUTHORIZED);
+        }
+        Ok(AuthUser { id })
+    }
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+struct MeResponse {
+    username: String,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/me",
+    responses(
+        (status = 200, description = "Currently logged-in user", body = MeResponse),
+        (status = 401, description = "Not logged in")
+    )
+)]
+async fn me(State(state): State<AppState>, auth: AuthUser) -> Result<Json<MeResponse>, StatusCode> {
+    let (username,) = sqlx::query_as::<_, (String,)>(
+        "select username from app_user where id = $1",
+    )
+    .bind(auth.id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .ok_or(StatusCode::UNAUTHORIZED)?;
+    Ok(Json(MeResponse { username }))
+}
+
 #[derive(OpenApi)]
 #[openapi(
-    paths(health, terminovnik, podklady, enum_lookup, document_list, document_submit, document_delete, round_info_get, round_info_update),
-    components(schemas(HealthResponse, TerminovnikResponse, PosGroup, CategoryRow, Cell, PodkladyResponse, DocumentRow, SubmitResponse, DocumentDelete, RoundInfoResponse, RoundInfoUpdate))
+    paths(health, login, logout, me, terminovnik, podklady, enum_lookup, document_list, document_submit, document_delete, round_info_get, round_info_update),
+    components(schemas(HealthResponse, LoginRequest, LoginResponse, MeResponse, TerminovnikResponse, PosGroup, CategoryRow, Cell, PodkladyResponse, DocumentRow, SubmitResponse, DocumentDelete, RoundInfoResponse, RoundInfoUpdate))
 )]
 struct ApiDoc;
 
@@ -914,10 +1054,18 @@ async fn main() {
     let document_dir =
         std::path::PathBuf::from(std::env::var("DOCUMENT_DIR").unwrap_or_else(|_| "../data/pos-documents".to_string()));
     let bind = std::env::var("API_BIND").unwrap_or_else(|_| "127.0.0.1:3000".to_string());
+    let session_secret = std::env::var("SESSION_SECRET").unwrap_or_else(|_| {
+        eprintln!("warning: SESSION_SECRET not set, using insecure dev default");
+        "dev-only-insecure-session-secret-0123456789abcdef0123456789abcdef".to_string()
+    });
+    let cookie_key = Key::from(session_secret.as_bytes());
     let pool = PgPool::connect(&database_url).await.unwrap();
 
     let app = Router::new()
         .route("/api/health", get(health))
+        .route("/api/login", post(login))
+        .route("/api/logout", post(logout))
+        .route("/api/me", get(me))
         .route("/api/terminovnik", get(terminovnik))
         .route("/api/podklady/{pos_code}/{pos_round}/{pos_category}", get(podklady))
         .route("/api/enum/{schema}", get(enum_lookup))
@@ -927,7 +1075,7 @@ async fn main() {
         .route("/api/round-info/{pos_category}/{round_code}/{category_code}", post(round_info_update))
         .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))
         .layer(CorsLayer::permissive())
-        .with_state(AppState { pool, document_dir });
+        .with_state(AppState { pool, document_dir, cookie_key });
 
     let listener = tokio::net::TcpListener::bind(&bind).await.unwrap();
     println!("listening on http://{bind}/api/terminovnik");
