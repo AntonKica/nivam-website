@@ -880,10 +880,30 @@ async fn round_info_update(
     }))
 }
 
+#[derive(Serialize, utoipa::ToSchema)]
+struct HealthResponse {
+    status: &'static str,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/health",
+    responses(
+        (status = 200, description = "API and database reachable", body = HealthResponse),
+        (status = 503, description = "Database unreachable")
+    )
+)]
+async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse>, StatusCode> {
+    match sqlx::query_scalar::<_, i64>("select 1").fetch_one(&state.pool).await {
+        Ok(_) => Ok(Json(HealthResponse { status: "ok" })),
+        Err(_) => Err(StatusCode::SERVICE_UNAVAILABLE),
+    }
+}
+
 #[derive(OpenApi)]
 #[openapi(
-    paths(terminovnik, podklady, enum_lookup, document_list, document_submit, document_delete, round_info_get, round_info_update),
-    components(schemas(TerminovnikResponse, PosGroup, CategoryRow, Cell, PodkladyResponse, DocumentRow, SubmitResponse, DocumentDelete, RoundInfoResponse, RoundInfoUpdate))
+    paths(health, terminovnik, podklady, enum_lookup, document_list, document_submit, document_delete, round_info_get, round_info_update),
+    components(schemas(HealthResponse, TerminovnikResponse, PosGroup, CategoryRow, Cell, PodkladyResponse, DocumentRow, SubmitResponse, DocumentDelete, RoundInfoResponse, RoundInfoUpdate))
 )]
 struct ApiDoc;
 
@@ -897,6 +917,7 @@ async fn main() {
     let pool = PgPool::connect(&database_url).await.unwrap();
 
     let app = Router::new()
+        .route("/api/health", get(health))
         .route("/api/terminovnik", get(terminovnik))
         .route("/api/podklady/{pos_code}/{pos_round}/{pos_category}", get(podklady))
         .route("/api/enum/{schema}", get(enum_lookup))
