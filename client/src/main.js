@@ -497,4 +497,294 @@ Alpine.data('podklady_round', () => ({
   },
 }));
 
+// Documents round page: /documents/:pos/:round — category is per file
+// (parsed from the filename or chosen manually in the select box).
+// Submit groups entries by category and POSTs once per category to the
+// existing /api/document/:pos/:round/:category/submit endpoint.
+Alpine.data('documents_round', () => ({
+  context: { pos: '', round: '' },
+  posInfo: null,
+  roundCodes: [],
+  partCodes: [],
+  typeCodes: [],
+  categoryDocs: [],          // [{pos_code, category_code, category_code_document}]
+  submitted: [],             // document rows tagged with category_code
+  entries: [],
+  message: '',
+  uidSeq: 0,
+  filenameRx: null,
+
+  async init() {
+    const parts = window.location.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    // parts = ['documents', pos, round]
+    if (parts.length !== 3 || parts[0] !== 'documents') {
+      this.message = 'Neplatná adresa';
+      return;
+    }
+    [, this.context.pos, this.context.round] = parts;
+
+    const [posR, roundR, partR, typeR, catR] = await Promise.all([
+      fetch('/api/enum/pos'),
+      fetch('/api/enum/round'),
+      fetch('/api/enum/competition-document-part'),
+      fetch('/api/enum/competition-document-type'),
+      fetch('/api/enum/pos-category'),
+    ]);
+    const poses = await posR.json();
+    this.roundCodes = await roundR.json();
+    this.partCodes = await partR.json();
+    this.typeCodes = await typeR.json();
+    const allCats = await catR.json();
+    this.posInfo = poses.find(p => p.code === this.context.pos) || null;
+    this.categoryDocs = allCats.filter(c => c.pos_code === this.context.pos);
+
+    // longest codes first so a prefix code never shadows a longer one
+    const alt = arr => arr.map(c => c.code).sort((a, b) => b.length - a.length).join('|');
+    const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const catAlt = this.categoryDocs
+      .map(c => c.category_code_document)
+      .filter(Boolean)
+      .sort((a, b) => b.length - a.length)
+      .map(esc)
+      .join('|');
+    const abbrevAlt = poses.map(p => p.abbrev).filter(Boolean)
+      .sort((a, b) => b.length - a.length)
+      .map(esc)
+      .join('|');
+    this.filenameRx = new RegExp(
+      '^(?<abbrev>' + abbrevAlt + ')(?<volume>\\d+)(?<round>' + alt(this.roundCodes) + ')' +
+      '(?<category_code_document>' + catAlt + ')?(?:(?<part>' + alt(this.partCodes) + '))?' +
+      '(?<type>' + alt(this.typeCodes) + ')(?<yy>\\d{2})(?<m>m)?' +
+      '\\.(?<ext>[A-Za-z0-9]+)$'
+    );
+
+    // submitted documents, fetched per category and tagged with category_code
+    const subs = await Promise.all(this.categoryDocs.map(c =>
+      fetch(`/api/document/${this.context.pos}/${this.context.round}/${c.category_code}`)
+        .then(r => (r.ok ? r.json() : []))
+        .then(rows => rows.map(row => ({ ...row, category_code: c.category_code })))
+    ));
+    this.submitted = subs.flat();
+  },
+
+  get yy() {
+    const n = new Date();
+    const ending = n.getMonth() >= 8 ? n.getFullYear() + 1 : n.getFullYear();
+    return String(ending % 100).padStart(2, '0');
+  },
+
+  get ctxInfo() {
+    const p = this.posInfo;
+    return 'súťaž: ' + (p ? p.name : this.context.pos) +
+      ', skratka: ' + (p ? p.abbrev : '?') +
+      ', ročník: ' + (p ? p.volume : '?') +
+      ', kolo: ' + this.context.round +
+      ', šk. rok: 20' + this.yy;
+  },
+
+  get submittedGroups() {
+    const m = new Map();
+    for (const s of this.submitted) {
+      if (!m.has(s.category_code)) m.set(s.category_code, []);
+      m.get(s.category_code).push(s);
+    }
+    return [...m.entries()].map(([category, rows]) => ({ category, rows }));
+  },
+
+  /* ---------- filename parsing ---------- */
+  parseFilename(name) {
+    const m = this.filenameRx ? this.filenameRx.exec(name) : null;
+    if (!m) return null;
+    return {
+      part: m.groups.part || '',
+      type: m.groups.type,
+      is_hungarian: !!m.groups.m,
+      ext: m.groups.ext.toLowerCase(),
+      category_code_document: m.groups.category_code_document || '',
+      raw: m.groups,
+    };
+  },
+
+  // map the parsed category_code_document back to category_code
+  categoryOfParsed(p) {
+    if (!p) return '';
+    const docCode = p.category_code_document || '';
+    const c = this.categoryDocs.find(c => c.category_code_document === docCode);
+    return c ? c.category_code : '';
+  },
+
+  docCodeOf(categoryCode) {
+    const c = this.categoryDocs.find(c => c.category_code === categoryCode);
+    return c ? (c.category_code_document || '') : '';
+  },
+
+  extOf(name) {
+    const i = name.lastIndexOf('.');
+    return i === -1 ? '' : name.slice(i + 1).toLowerCase();
+  },
+
+  /* ---------- acquisition ---------- */
+  addFiles(ev) {
+    const skipped = [];
+    for (const file of ev.target.files) {
+      const idKey = file.name + '|' + file.size + '|' + file.lastModified;
+      if (this.entries.some(e => e.idKey === idKey)) { skipped.push(file.name); continue; }
+      const p = this.parseFilename(file.name);
+      this.entries.push({
+        uid: ++this.uidSeq,
+        idKey,
+        file,
+        name: file.name,
+        parsed: p,
+        attrs: {
+          category: this.categoryOfParsed(p),
+          part: p ? p.part : '',
+          type: p ? p.type : '',
+          is_hungarian: p ? p.is_hungarian : false,
+          ext: p ? p.ext : this.extOf(file.name),
+        },
+      });
+    }
+    this.message = skipped.length ? 'Preskočené (už pridané): ' + skipped.join(', ') : '';
+    ev.target.value = '';
+  },
+
+  remove(uid) { this.entries = this.entries.filter(e => e.uid !== uid); },
+  clearAll() { this.entries = []; this.message = ''; },
+
+  /* ---------- validation ---------- */
+  keyOf(e) { return [e.attrs.category, e.attrs.part, e.attrs.type, e.attrs.is_hungarian, e.attrs.ext].join('|'); },
+
+  existingKeys() {
+    return new Set(this.submitted.map(s =>
+      [s.category_code, s.document_part, s.document_type, s.is_hungarian, s.document_ext].join('|')));
+  },
+
+  duplicateKeys() {
+    const counts = new Map();
+    for (const e of this.entries) {
+      const k = this.keyOf(e);
+      counts.set(k, (counts.get(k) || 0) + 1);
+    }
+    return new Set([...counts].filter(([, n]) => n > 1).map(([k]) => k));
+  },
+
+  validate(e) {
+    const errors = [], warnings = [];
+    if (!e.attrs.category) errors.push('kategória je povinná');
+    if (!e.parsed) {
+      warnings.push('názov nezodpovedá očakávanému vzoru; vyplňte stĺpce ručne');
+    } else {
+      const p = this.posInfo || {};
+      const mm = [];
+      if (p.abbrev !== undefined && e.parsed.raw.abbrev !== p.abbrev) mm.push('skratka');
+      if (p.volume !== undefined && e.parsed.raw.volume !== String(p.volume)) mm.push('ročník');
+      if (e.parsed.raw.round !== this.context.round) mm.push('kolo');
+      const sel = this.categoryDocs.find(c => c.category_code === e.attrs.category);
+      if (e.parsed.category_code_document !== (sel ? (sel.category_code_document || '') : e.parsed.category_code_document))
+        mm.push('kategória');
+      if (e.parsed.raw.yy !== this.yy) mm.push('šk. rok');
+      if (mm.length) warnings.push('názov nesúhlasí so zvolenými údajmi (' + mm.join(', ') + ')');
+    }
+    const totalSize = this.entries.reduce((s, x) => s + x.file.size, 0);
+    if (totalSize > 100 * 1024 * 1024) errors.push('celková veľkosť súborov presahuje 100 MB');
+    if (!e.attrs.type) errors.push('typ materiálu je povinný');
+    if (this.duplicateKeys().has(this.keyOf(e)))
+      errors.push('duplicita: rovnaká kombinácia kategória/časť/typ/maďarský/prípona je už v zozname');
+    if (this.existingKeys().has(this.keyOf(e)))
+      errors.push('dokument už bol odovzdaný');
+    return { errors, warnings };
+  },
+
+  statusOf(e) {
+    const v = this.validate(e);
+    return v.errors.concat(v.warnings);
+  },
+
+  get canSubmit() {
+    return this.entries.length > 0 && !this.entries.some(e => this.validate(e).errors.length > 0);
+  },
+
+  /* ---------- generated document name ---------- */
+  nameFromAttrs(attrs) {
+    const p = this.posInfo || {};
+    return (p.abbrev || '') + (p.volume !== undefined ? p.volume : '') +
+      this.context.round + this.docCodeOf(attrs.category) +
+      (attrs.part || '') + (attrs.type || '') + this.yy +
+      (attrs.is_hungarian ? 'm' : '') + '.' + (attrs.ext || '');
+  },
+
+  generatedName(e) { return this.nameFromAttrs(e.attrs); },
+  docName(s) {
+    return this.nameFromAttrs({
+      category: s.category_code,
+      part: s.document_part, type: s.document_type,
+      is_hungarian: !!s.is_hungarian, ext: s.document_ext,
+    });
+  },
+
+  partName(code) {
+    const p = this.partCodes.find(x => x.code === code);
+    return p ? p.name : code;
+  },
+  typeName(code) {
+    const t = this.typeCodes.find(x => x.code === code);
+    return t ? t.name : code;
+  },
+
+  /* ---------- submission: one POST per category ---------- */
+  async submitAll() {
+    const groups = new Map();
+    for (const e of this.entries) {
+      if (!groups.has(e.attrs.category)) groups.set(e.attrs.category, []);
+      groups.get(e.attrs.category).push(e);
+    }
+    for (const [cat, list] of groups) {
+      const fd = new FormData();
+      list.forEach(e => fd.append('files', e.file, e.name));
+      fd.append('metadata', JSON.stringify(list.map((e, i) => ({
+        file_index: i,
+        document_part: e.attrs.part || null,
+        document_type: e.attrs.type,
+        document_ext: e.attrs.ext,
+        is_hungarian: e.attrs.is_hungarian,
+      }))));
+      const res = await fetch(
+        `/api/document/${this.context.pos}/${this.context.round}/${cat}/submit`,
+        { method: 'POST', body: fd }
+      );
+      if (!res.ok) {
+        this.message = 'Chyba pri odosielaní (kategória ' + cat + '): ' + res.status + ' ' + (await res.text());
+        return;
+      }
+    }
+    window.location.reload();
+  },
+
+  async deleteDoc(s) {
+    const res = await fetch(
+      `/api/document/${this.context.pos}/${this.context.round}/${s.category_code}`,
+      {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          document_part: s.document_part,
+          document_type: s.document_type,
+          document_ext: s.document_ext,
+          is_hungarian: !!s.is_hungarian,
+        }),
+      }
+    );
+    if (res.ok) {
+      this.submitted = this.submitted.filter(x =>
+        !(x.category_code === s.category_code &&
+          x.document_part === s.document_part && x.document_type === s.document_type &&
+          x.document_ext === s.document_ext && !!x.is_hungarian === !!s.is_hungarian));
+      this.message = 'Vymazané: ' + this.docName(s);
+    } else {
+      this.message = 'Chyba pri mazaní: ' + res.status + ' ' + (await res.text());
+    }
+  },
+}));
+
 Alpine.start();

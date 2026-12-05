@@ -140,6 +140,7 @@ server {
     location / { try_files $uri $uri/ /terminovnik.html; }
     location ~ ^/podklady/[^/]+/[^/]+$ { try_files $uri /podklady_round.html; }
     location ~ ^/podklady/ { try_files $uri /podklady.html; }
+    location ~ ^/documents/[^/]+/[^/]+$ { try_files $uri /documents_round.html; }
     location ~ ^/documents/ { try_files $uri /documents.html; }
 }
 ```

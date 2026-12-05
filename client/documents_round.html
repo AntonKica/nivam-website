@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<title>Odovzdávanie dokumentov – kolo</title>
+<style>
+  body { font-family: Calibri, Arial, sans-serif; margin: 24px; }
+  h1 { font-size: 20pt; margin: 0; }
+  h2 { font-size: 13pt; margin: 20px 0 8px; }
+  h3 { font-size: 11pt; margin: 12px 0 4px; }
+  table { border-collapse: collapse; margin-top: 8px; }
+  th, td { border: 1px solid #000; padding: 2px 8px; font-size: 11pt; vertical-align: top; }
+  thead th { background: #d9d9d9; }
+  .error { color: #b00; }
+  .topbar { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-bottom: 8px; font-size: 11pt; }
+  .login-form { display: flex; gap: 4px; align-items: center; }
+  .login-form input { padding: 2px 6px; }
+</style>
+<script type="module" src="/src/main.js"></script>
+</head>
+<body>
+
+<div x-data="auth" class="topbar">
+  <template x-if="user">
+    <span>Prihlásený ako: <b x-text="user"></b>
+      <button @click="logout()">Odhlásiť sa</button>
+    </span>
+  </template>
+  <template x-if="!user">
+    <button @click="showForm = !showForm">Prihlásiť sa</button>
+  </template>
+  <div x-show="showForm && !user" class="login-form">
+    <input x-model="username" placeholder="Meno" autocomplete="username">
+    <input x-model="password" type="password" placeholder="Heslo" autocomplete="current-password">
+    <button @click="login()" :disabled="busy">Prihlásiť</button>
+    <span class="error" x-text="error"></span>
+  </div>
+</div>
+
+<div x-data="documents_round">
+  <h1>Odovzdávanie dokumentov</h1>
+  <p x-text="ctxInfo"></p>
+  <p>
+    <button @click="window.location.href = '/podklady/' + context.pos + '/' + context.round">
+      ← späť na kolo
+    </button>
+  </p>
+
+  <h2>Zoznam odovzdaných dokumentov</h2>
+  <p x-show="submitted.length === 0">Zatiaľ žiadne dokumenty.</p>
+  <template x-for="g in submittedGroups" :key="g.category">
+    <div x-show="g.rows.length > 0">
+      <h3>
+        <a :href="'/documents/' + context.pos + '/' + context.round + '/' + g.category"
+           x-text="'Kategória ' + g.category"></a>
+      </h3>
+      <table border="1">
+        <thead>
+          <tr><th>súbor</th><th>pôvodný názov</th><th>časť materiálu</th><th>typ materiálu</th><th>maďarský</th><th>prípona</th><th>posledná zmena</th><th>Akcia</th></tr>
+        </thead>
+        <tbody>
+          <template x-for="s in g.rows" :key="s.category_code + '|' + s.document_part + '|' + s.document_type + '|' + s.document_ext + '|' + s.is_hungarian">
+            <tr>
+              <td x-text="docName(s)"></td>
+              <td x-text="s.original_name"></td>
+              <td x-text="partName(s.document_part)"></td>
+              <td x-text="typeName(s.document_type)"></td>
+              <td x-text="s.is_hungarian ? 'm' : ''"></td>
+              <td x-text="s.document_ext"></td>
+              <td x-text="s.updated_on"></td>
+              <td><button @click="deleteDoc(s)">vymazať</button></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </template>
+
+  <h2>Nahrávanie dokumentov</h2>
+  <p>
+    <input type="file" multiple @change="addFiles($event)">
+    <button @click="submitAll()" :disabled="!canSubmit">Odoslať</button>
+    <button @click="clearAll()">Zrušiť všetky nahrané súbory</button>
+  </p>
+  <p x-text="message" class="error"></p>
+
+  <table border="1" x-show="entries.length > 0">
+    <thead>
+      <tr><th>súbor</th><th>kategória</th><th>časť materiálu</th><th>typ materiálu</th><th>maďarský</th><th>prípona</th><th>stav</th><th></th></tr>
+    </thead>
+    <tbody>
+      <template x-for="e in entries" :key="e.uid">
+        <tr>
+          <td>
+            <span x-text="e.name"></span>
+            <div x-text="'(bude uložené ako: ' + generatedName(e) + ')'"></div>
+          </td>
+          <td>
+            <select x-model="e.attrs.category">
+              <option value=""></option>
+              <template x-for="c in categoryDocs" :key="c.category_code">
+                <option :value="c.category_code" x-text="c.category_code"></option>
+              </template>
+            </select>
+          </td>
+          <td>
+            <select x-model="e.attrs.part">
+              <option value=""></option>
+              <template x-for="p in partCodes" :key="p.code">
+                <option :value="p.code" x-text="p.name"></option>
+              </template>
+            </select>
+          </td>
+          <td>
+            <select x-model="e.attrs.type">
+              <option value=""></option>
+              <template x-for="t in typeCodes" :key="t.code">
+                <option :value="t.code" x-text="t.name"></option>
+              </template>
+            </select>
+          </td>
+          <td><input type="checkbox" x-model="e.attrs.is_hungarian"></td>
+          <td x-text="e.attrs.ext"></td>
+          <td>
+            <template x-if="statusOf(e).length === 0"><span>OK</span></template>
+            <template x-if="statusOf(e).length > 0">
+              <ul style="margin:0;padding-left:1rem">
+                <template x-for="m in statusOf(e)" :key="m"><li x-text="m"></li></template>
+              </ul>
+            </template>
+          </td>
+          <td><button @click="remove(e.uid)">Odstrániť</button></td>
+        </tr>
+      </template>
+    </tbody>
+  </table>
+
+  <p>
+    Očakávaný názov súboru:
+    <code>{skratka}{ročník}{kolo}{kód kategórie}[{časť}]{typ}{šk.rok}[m].{prípona}</code> &mdash;
+    napr. <code>M75dkAteul27.pdf</code>, <code>M75dkAteul27m.pdf</code>, <code>IJ23skul27.pdf</code>
+  </p>
+</div>
+</body>
+</html>
