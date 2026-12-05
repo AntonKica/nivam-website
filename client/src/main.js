@@ -177,8 +177,14 @@ Alpine.data('documents', () => ({
       .sort((a, b) => b.length - a.length)
       .map(esc)
       .join('|');
+    // anchor the abbreviation to real pos abbreviations (longest first) so a
+    // greedy letter run can't swallow a category/part letter, e.g. "CHO..."
+    const abbrevAlt = poses.map(p => p.abbrev).filter(Boolean)
+      .sort((a, b) => b.length - a.length)
+      .map(esc)
+      .join('|');
     this.filenameRx = new RegExp(
-      '^(?<abbrev>[A-Za-z]+)(?<volume>\\d+)(?<round>' + alt(this.roundCodes) + ')' +
+      '^(?<abbrev>' + abbrevAlt + ')(?<volume>\\d+)(?<round>' + alt(this.roundCodes) + ')' +
       '(?<category_code_document>' + catAlt + ')?(?:(?<part>' + alt(this.partCodes) + '))?' +
       '(?<type>' + alt(this.typeCodes) + ')(?<yy>\\d{2})(?<m>m)?' +
       '\\.(?<ext>[A-Za-z0-9]+)$'
