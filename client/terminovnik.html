@@ -13,6 +13,7 @@
   td.name { width: 320px; }
   td.date { text-align: center; font-weight: bold; white-space: nowrap; padding: 2px 12px; }
   tr.pos td { font-weight: bold; background: #f2f2f2; }
+  .whole-round { font-size: 8pt; font-weight: normal; }
   .error { color: #b00; }
 </style>
 <script type="module" src="/src/main.js"></script>
@@ -37,12 +38,16 @@
     <tbody>
       <template x-for="row in rows" :key="row.key">
         <tr :class="{ pos: row.kind === 'pos' }">
-          <td class="name" :colspan="row.kind === 'pos' ? rounds.length + 1 : null"
-              x-text="row.kind === 'pos' ? row.title : row.label"></td>
-          <template x-for="(cell, i) in row.cells" :key="cell.href || i">
+          <td class="name" x-text="row.kind === 'pos' ? row.title : row.label"></td>
+          <template x-for="(cell, i) in row.cells" :key="row.key + '|' + i">
             <td class="date">
-              <a x-show="cell.href" :href="cell.href" :title="cellTitle(cell)"><span x-text="cellLabel(cell)"></span></a>
-              <span x-show="!cell.href" :title="cellTitle(cell)"><span x-text="cellLabel(cell)"></span></span>
+              <template x-if="row.kind === 'pos'">
+                <a class="whole-round" :href="'/podklady/' + row.pos_code + '/' + cell.round_code">zobraz celé kolo</a>
+              </template>
+              <template x-if="row.kind === 'cat'">
+                <a x-show="cell.href" :href="cell.href" :title="cellTitle(cell)"><span x-text="cellLabel(cell)"></span></a>
+                <span x-show="!cell.href" :title="cellTitle(cell)"><span x-text="cellLabel(cell)"></span></span>
+              </template>
             </td>
           </template>
         </tr>

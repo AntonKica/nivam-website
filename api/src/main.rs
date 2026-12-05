@@ -1040,10 +1040,56 @@ async fn me(State(state): State<AppState>, auth: AuthUser) -> Result<Json<MeResp
     Ok(Json(MeResponse { username }))
 }
 
+#[derive(Serialize, utoipa::ToSchema)]
+struct RoundInfoRow {
+    round_code: String,
+    category_code: String,
+    starts_on: String,
+    ends_on: Option<String>,
+    received_on: Option<String>,
+    distributed_on: Option<String>,
+    updated_on: Option<String>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/round-info/{pos_category}",
+    responses((status = 200, description = "Round info for all rounds and categories of the pos", body = Vec<RoundInfoRow>))
+)]
+async fn round_info_list(
+    State(state): State<AppState>,
+    Path(pos_category): Path<String>,
+) -> Result<Json<Vec<RoundInfoRow>>, StatusCode> {
+    let rows = sqlx::query_as::<_, (String, String, NaiveDate, Option<NaiveDate>, Option<NaiveDate>, Option<NaiveDate>, Option<NaiveDateTime>)>(
+        "select r.round_code, r.category_code, r.starts_on, r.ends_on, \
+                s.received_on, s.distributed_on, s.updated_on \
+         from pos_round_category r \
+         left join round_category_submission_info s \
+           on s.pos_code = r.pos_code and s.round_code = r.round_code and s.category_code = r.category_code \
+         where r.pos_code = $1 \
+         order by r.round_code, r.category_code",
+    )
+    .bind(&pos_category)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(rows.into_iter().map(
+        |(round_code, category_code, starts_on, ends_on, received_on, distributed_on, updated_on)| RoundInfoRow {
+            round_code,
+            category_code,
+            starts_on: fmt_date(&starts_on),
+            ends_on: ends_on.map(|d| fmt_date(&d)),
+            received_on: received_on.map(|d| fmt_date(&d)),
+            distributed_on: distributed_on.map(|d| fmt_date(&d)),
+            updated_on: updated_on.map(|t| fmt_ts(&t)),
+        },
+    ).collect()))
+}
+
 #[derive(OpenApi)]
 #[openapi(
-    paths(health, login, logout, me, terminovnik, podklady, enum_lookup, document_list, document_submit, document_delete, round_info_get, round_info_update),
-    components(schemas(HealthResponse, LoginRequest, LoginResponse, MeResponse, TerminovnikResponse, PosGroup, CategoryRow, Cell, PodkladyResponse, DocumentRow, SubmitResponse, DocumentDelete, RoundInfoResponse, RoundInfoUpdate))
+    paths(health, login, logout, me, terminovnik, podklady, enum_lookup, document_list, document_submit, document_delete, round_info_get, round_info_update, round_info_list),
+    components(schemas(HealthResponse, LoginRequest, LoginResponse, MeResponse, TerminovnikResponse, PosGroup, CategoryRow, Cell, PodkladyResponse, DocumentRow, SubmitResponse, DocumentDelete, RoundInfoResponse, RoundInfoUpdate, RoundInfoRow))
 )]
 struct ApiDoc;
 
@@ -1071,6 +1117,7 @@ async fn main() {
         .route("/api/enum/{schema}", get(enum_lookup))
         .route("/api/document/{pos_code}/{pos_round}/{pos_category}/submit", post(document_submit).layer(DefaultBodyLimit::max(100 * 1024 * 1024)))
         .route("/api/document/{pos_code}/{pos_round}/{pos_category}", get(document_list).delete(document_delete))
+        .route("/api/round-info/{pos_category}", get(round_info_list))
         .route("/api/round-info/{pos_category}/{round_code}/{category_code}", get(round_info_get))
         .route("/api/round-info/{pos_category}/{round_code}/{category_code}", post(round_info_update))
         .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))

@@ -43,8 +43,9 @@ Alpine.data('terminovnik', () => ({
         rows.push({
           kind: 'pos',
           key: 'pos|' + g.pos_code,
+          pos_code: g.pos_code,
           title: `${pos.name} – ${pos.volume}. ročník`,
-          cells: [],
+          cells: this.rounds.map(r => ({ round_code: r.code })),
         });
         for (const c of g.categories) {
           const byRound = Object.fromEntries(c.cells.map(cell => [cell.round_code, cell]));
@@ -453,6 +454,46 @@ Alpine.data('auth', () => ({
     await fetch('/api/logout', { method: 'POST' });
     this.user = null;
     this.showForm = false;
+  },
+}));
+
+// Round overview page: /podklady/:pos/:round — all categories of the round.
+Alpine.data('podklady_round', () => ({
+  context: { pos: '', round: '' },
+  heading: '',
+  rows: [],
+  loading: true,
+  error: '',
+
+  async init() {
+    const parts = window.location.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    // parts = ['podklady', pos, round]
+    if (parts.length !== 3 || parts[0] !== 'podklady') {
+      this.error = 'Neplatná adresa';
+      this.loading = false;
+      return;
+    }
+    [, this.context.pos, this.context.round] = parts;
+    try {
+      const [posRes, roundRes, infoRes] = await Promise.all([
+        fetch('/api/enum/pos'),
+        fetch('/api/enum/round'),
+        fetch(`/api/round-info/${this.context.pos}`),
+      ]);
+      if (!posRes.ok || !roundRes.ok || !infoRes.ok) throw new Error('HTTP error');
+      const poses = await posRes.json();
+      const rounds = await roundRes.json();
+      const all = await infoRes.json();
+      const pos = poses.find(p => p.code === this.context.pos);
+      const round = rounds.find(r => r.code === this.context.round);
+      this.heading = (pos ? `${pos.name} – ${pos.volume}. ročník` : this.context.pos) +
+        (round ? `, ${round.name}` : `, ${this.context.round}`);
+      this.rows = all.filter(r => r.round_code === this.context.round);
+    } catch (e) {
+      this.error = String(e);
+    } finally {
+      this.loading = false;
+    }
   },
 }));
 
