@@ -18,6 +18,8 @@ pacman -S --needed nginx certbot certbot-nginx postgresql git rust nodejs npm sq
 ```bash
 useradd -m -s /bin/bash nivam-test
 # SSH key auth only; disable password login in /etc/ssh/sshd_config
+# deploy script restarts the service via sudo (only this one command):
+echo 'nivam-test ALL=(root) NOPASSWD: /usr/bin/systemctl restart nivam-api-test, /usr/bin/systemctl stop nivam-api-test' | sudo tee /etc/sudoers.d/nivam-test
 ```
 
 ## 3. Directories and repo
@@ -160,35 +162,40 @@ sudo systemctl enable --now certbot-renew.timer 2>/dev/null || \
   echo '0 3 * * * root certbot renew --quiet' | sudo tee /etc/cron.d/certbot-renew
 ```
 
-## 9. First deploy (as nivam-test)
+## 9. Deploy
+
+Deployment is manual: one script on the server, run over SSH from your dev
+machine. It pulls, migrates, builds, restarts and health-checks.
+
+One-time install of the script (as root, from the repo on the server or copied over):
 
 ```bash
-cd /srv/nivam/app
-git pull
-# migrate + seed (Makefile hardcodes DATABASE_URL, so override with -e)
-export DATABASE_URL=postgres://nivam_website_user:<password>@localhost/nivam_website_test
-make -e db-migrate db-seed
-# first admin user (run once)
-HASH=$(cd api && cargo run --release --example hash_password -- '<choose-password>')
+sudo cp /srv/nivam/app/deploy/deploy-test.sh /usr/local/sbin/deploy-test.sh
+sudo chown root:nivam-test /usr/local/sbin/deploy-test.sh && sudo chmod 750 /usr/local/sbin/deploy-test.sh
+```
+
+First deploy (seeds the enum tables) + first admin user, run on the server as `nivam-test`:
+
+```bash
+ssh nivam-test@test.nivam-ulohy.online /usr/local/sbin/deploy-test.sh --seed
+set -a; . /etc/nivam/api-test.env; set +a
+HASH=$(cd /srv/nivam/app/api && cargo run --release --example hash_password -- '<choose-password>')
 psql "$DATABASE_URL" -c "insert into app_user (username, password_hash) values ('admin', '$HASH') on conflict (username) do nothing"
-# clean previous build artifacts
-rm -rf /srv/nivam/build/api /srv/nivam/build/client client/dist
-mkdir -p /srv/nivam/build/api /srv/nivam/build/client
-# build
-cd api && CARGO_TARGET_DIR=/srv/nivam/build/api cargo build --release && cd ..
-cd client && npm ci && npm run build && rsync -a dist/ /srv/nivam/build/client/ && cd ..
 ```
 
-Then as root:
+Every later deploy (after pushing to CodeBerg):
 
 ```bash
-sudo systemctl start nivam-api-test
-sudo systemctl is-active nivam-api-test                 # alive/dead
-curl -sf http://127.0.0.1:3000/api/health                # local: process + DB
-curl -sf https://test.nivam-ulohy.online/api/health       # through nginx + TLS
+ssh nivam-test@test.nivam-ulohy.online /usr/local/sbin/deploy-test.sh
 ```
 
+The script ends with health checks: `systemctl is-active` (alive/dead),
+`curl http://127.0.0.1:3000/api/health` (process + DB) and
+`curl https://test.nivam-ulohy.online/api/health` (through nginx + TLS).
 `GET /api/health` runs `SELECT 1`: 200 `{"status":"ok"}`, 503 if the DB is down.
+
+Rollback: `cp /srv/nivam/build/api/release/nivam-api.bak /srv/nivam/build/api/release/nivam-api && sudo systemctl restart nivam-api-test`,
+or `git -C /srv/nivam/app checkout <prev-sha>` and rerun the deploy script.
 
 ## 10. Backups (DB + DOCUMENT_DIR)
 
