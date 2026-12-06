@@ -787,4 +787,82 @@ Alpine.data('documents_round', () => ({
   },
 }));
 
+// Timeline: /timeline — bucketing done client-side, strictly by starts_on.
+Alpine.data('timeline', () => ({
+  entries: [],
+  loading: true,
+  error: '',
+
+  async init() {
+    try {
+      const res = await fetch('/api/timeline');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      this.entries = await res.json();
+    } catch (e) {
+      this.error = String(e);
+    } finally {
+      this.loading = false;
+    }
+  },
+
+  // Flat list: {type:'sec'} header item followed by its {type:'row'} items.
+  // One x-for over a single-root <tr> per item — x-for templates with multiple
+  // roots are ignored by Alpine ("x-for templates require a single root element").
+  get view() {
+    const DAY = 86400000;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const t = today.getTime();
+    const parseIso = s => {
+      const [y, m, d] = s.split('-').map(Number);
+      return new Date(y, m - 1, d).getTime();
+    };
+    const buckets = { d10: [], d20: [], future: [], past: [] };
+    for (const e of this.entries) {
+      const s = parseIso(e.starts_on);
+      if (s < t) buckets.past.push(e);
+      else if (s <= t + 10 * DAY) buckets.d10.push(e);
+      else if (s <= t + 20 * DAY) buckets.d20.push(e);
+      else buckets.future.push(e);
+    }
+    // chronological order: past first, then upcoming windows
+    const defs = [
+      { key: 'past', label: 'Minulé', rows: buckets.past },
+      { key: 'd10', label: 'Dnes – +10 dní', rows: buckets.d10 },
+      { key: 'd20', label: '+10 – +20 dní', rows: buckets.d20 },
+      { key: 'future', label: '+20 dní a viac', rows: buckets.future },
+    ];
+    const out = [];
+    for (const sec of defs) {
+      if (!sec.rows.length) continue;
+      out.push({ type: 'sec', key: sec.key, sec });
+      for (const e of sec.rows) {
+        out.push({ type: 'row', key: e.pos_code + '|' + e.round_code + '|' + e.category_code, e });
+      }
+    }
+    return out;
+  },
+
+  fmtD(iso) {
+    const [y, m, d] = iso.split('-');
+    return `${+d}.${+m}.${y}`;
+  },
+
+  // same rules as the terminovnik cell_text: "do X", "do X/Y", "X–Y", "X"
+  dateText(e) {
+    const start = this.fmtD(e.starts_on);
+    const end = e.ends_on ? this.fmtD(e.ends_on) : '';
+    if (e.is_do) return end ? `do ${start}/${end}` : `do ${start}`;
+    return end ? `${start}–${end}` : start;
+  },
+
+  statusOf(e) {
+    return `[${e.received_on ? 'P' : '-'}${e.distributed_on ? 'D' : '-'}]`;
+  },
+
+  href(e) {
+    return `/podklady/${e.pos_code}/${e.round_code}/${e.category_code}`;
+  },
+}));
+
 Alpine.start();

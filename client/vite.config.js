@@ -20,6 +20,8 @@ const spaFallback = {
         req.url = '/documents.html';
       } else if (req.url === '/' || req.url === '/terminovnik') {
         req.url = '/terminovnik.html';
+      } else if (req.url === '/timeline') {
+        req.url = '/timeline.html';
       }
       next();
     });
@@ -36,6 +38,8 @@ const spaFallback = {
         req.url = '/documents.html';
       } else if (req.url === '/' || req.url === '/terminovnik') {
         req.url = '/terminovnik.html';
+      } else if (req.url === '/timeline') {
+        req.url = '/timeline.html';
       }
       next();
     });
@@ -58,6 +62,7 @@ export default defineConfig({
         podklady_round: resolve(__dirname, 'podklady_round.html'),
         documents: resolve(__dirname, 'documents.html'),
         documents_round: resolve(__dirname, 'documents_round.html'),
+        timeline: resolve(__dirname, 'timeline.html'),
       },
     },
   },

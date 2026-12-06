@@ -138,8 +138,9 @@ server {
     }
 
     # SPA fallbacks (mirror client/vite.config.js); 2-segment rule must come
-    # first because the first matching regex wins
+    # first because the first matching regex wins; `location =` beats regexes
     location / { try_files $uri $uri/ /terminovnik.html; }
+    location = /timeline { try_files $uri /timeline.html; }
     location ~ ^/podklady/[^/]+/[^/]+$ { try_files $uri /podklady_round.html; }
     location ~ ^/podklady/ { try_files $uri /podklady.html; }
     location ~ ^/documents/[^/]+/[^/]+$ { try_files $uri /documents_round.html; }
