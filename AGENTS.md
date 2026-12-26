@@ -36,7 +36,7 @@ document submissions, timelines.
 
 - `cargo fmt` defaults — **no `rustfmt.toml`**; do not add one without an ADR.
 - `cargo clippy --all-targets -- -D warnings` must pass — required for all new/changed code.
-- No `.unwrap()` in HTTP handlers (Phase 2 removes the existing ones); map errors to `StatusCode`.
+- No `.unwrap()` in HTTP handlers; map errors to `StatusCode`.
 - Every route carries `#[utoipa::path]` and is registered in `ApiDoc`.
 - SQL: use compile-time-checked `sqlx::query!` / `query_as!` macros whenever possible.
   Runtime `sqlx::query` only for whitelisted dynamic table names (`enum_lookup`, `code_exists`).

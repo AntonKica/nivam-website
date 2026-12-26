@@ -100,8 +100,10 @@ Provisioning details: `docs/setup-test-server.md`.
   Hungarian translation; `yy` = two-digit school-year (Sep–Dec belongs to ending year).
 - **CORS**: `CorsLayer::permissive()` — fine for dev; tighten to the known origins before prod.
 - **Body limit**: 100 MiB only on the submit route (nginx `client_max_body_size 100m` matches).
-- **Error handling**: read handlers currently `unwrap()` DB errors (panic); write handlers map to
-  `StatusCode`. Phase 2 should unify — see `docs/001-api-main/responsibility-map.md`.
+- **Error handling**: all handlers map DB errors to `StatusCode` (read handlers return 500,
+  write handlers 500/404/409/422 as documented per route). No `unwrap()` in HTTP handlers —
+  see `api/src/terminovnik.rs`, `api/src/documents.rs`. Verbose/structured error bodies are a
+  backlog item (`docs/backlog.md`, ApiError).
 
 ## 8. Testing
 
