@@ -20,3 +20,17 @@ architectural, gets an ADR in `docs/adr/`. Recorded during bootstrap Phase 2.
   `id`.
 - **Per-feature docs**: migrate `docs/001-api-main/` content into per-feature
   `docs/NNN-feature/` docs as the modules stabilize.
+
+## Client
+
+- **Rewrite into the existing Angular client**: the current vite + Alpine.js client
+  (`client/`, see `docs/003-client/responsibility-map.md`) is transitional — it will be
+  absorbed into the existing Angular client and Alpine removed once the refactor is
+  complete; page count will grow (administration and more features). Decision (user,
+  2026-12-26): **no ADR required** for the framework switch — justification is the
+  upcoming Angular integration, not this repo. When picked up: port the pure logic
+  first (filename regex/parsing, validation, name generation, timeline bucketing,
+  date formatting in `client/src/main.js`) with tests, then migrate pages one by one
+  against the unchanged API contract. Dropping the unused `htmx.org` dependency and
+  the duplicated `documents`/`documents_round` logic only makes sense if the Alpine
+  client lives longer than expected — skip unless that changes.
