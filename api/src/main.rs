@@ -218,11 +218,17 @@ fn capitalize(s: &str) -> String {
 /// Two-digit school-year suffix: Sep–Dec belongs to the ending year, e.g. "27" for 2026/27.
 fn school_year_yy() -> String {
     let now = Local::now();
-    let ending = if now.month() >= 9 { now.year() + 1 } else { now.year() };
+    let ending = if now.month() >= 9 {
+        now.year() + 1
+    } else {
+        now.year()
+    };
     format!("{:02}", ending.rem_euclid(100))
 }
 
 /// `{abbrev}{volume}{round}{category}{part?}{type}{yy}{m?}.{ext}`
+// Phase 2 refactor will collapse these into a struct; allow until then.
+#[allow(clippy::too_many_arguments)]
 fn document_name(
     abbrev: &str,
     volume: i16,
@@ -282,12 +288,10 @@ async fn prc_exists(pool: &PgPool, pos: &str, round: &str, cat: &str) -> Result<
 async fn terminovnik(State(state): State<AppState>) -> Json<TerminovnikResponse> {
     let pool = &state.pool;
 
-    let pos_codes = sqlx::query_as::<_, (String,)>(
-        "select code from pos order by volume desc",
-    )
-    .fetch_all(pool)
-    .await
-    .unwrap();
+    let pos_codes = sqlx::query_as::<_, (String,)>("select code from pos order by volume desc")
+        .fetch_all(pool)
+        .await
+        .unwrap();
 
     let rounds = sqlx::query_as::<_, (String, String)>(
         "select code, name from round \
@@ -306,17 +310,19 @@ async fn terminovnik(State(state): State<AppState>) -> Json<TerminovnikResponse>
     .await
     .unwrap();
 
-    let submissions: std::collections::HashMap<(String, String, String), (NaiveDate, Option<NaiveDate>)> =
-        sqlx::query_as::<_, (String, String, String, NaiveDate, Option<NaiveDate>)>(
-            "select pos_code, round_code, category_code, received_on, distributed_on \
+    let submissions: std::collections::HashMap<
+        (String, String, String),
+        (NaiveDate, Option<NaiveDate>),
+    > = sqlx::query_as::<_, (String, String, String, NaiveDate, Option<NaiveDate>)>(
+        "select pos_code, round_code, category_code, received_on, distributed_on \
              from round_category_submission_info",
-        )
-        .fetch_all(pool)
-        .await
-        .unwrap()
-        .into_iter()
-        .map(|(p, r, c, received, distributed)| ((p, r, c), (received, distributed)))
-        .collect();
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|(p, r, c, received, distributed)| ((p, r, c), (received, distributed)))
+    .collect();
 
     let round_heads: Vec<RoundHead> = rounds
         .into_iter()
@@ -345,8 +351,11 @@ async fn terminovnik(State(state): State<AppState>) -> Json<TerminovnikResponse>
                             && x.category_code == p.category_code
                     }) {
                         Some(x) => {
-                            let sub = submissions
-                                .get(&(pos_code.clone(), r.code.clone(), p.category_code.clone()));
+                            let sub = submissions.get(&(
+                                pos_code.clone(),
+                                r.code.clone(),
+                                p.category_code.clone(),
+                            ));
                             Cell {
                                 round_code: r.code.clone(),
                                 text: cell_text(x),
@@ -355,7 +364,8 @@ async fn terminovnik(State(state): State<AppState>) -> Json<TerminovnikResponse>
                                     pos_code, r.code, p.category_code
                                 ),
                                 received_on: sub.map(|(recv, _)| fmt_date(recv)),
-                                distributed_on: sub.and_then(|(_, dist)| dist.as_ref().map(fmt_date)),
+                                distributed_on: sub
+                                    .and_then(|(_, dist)| dist.as_ref().map(fmt_date)),
                             }
                         }
                         None => Cell {
@@ -405,12 +415,13 @@ async fn podklady(
         .await
         .unwrap()
         .ok_or(StatusCode::NOT_FOUND)?;
-    let round = sqlx::query_as::<_, (String, String)>("select code, name from round where code = $1")
-        .bind(&pos_round)
-        .fetch_optional(&state.pool)
-        .await
-        .unwrap()
-        .ok_or(StatusCode::NOT_FOUND)?;
+    let round =
+        sqlx::query_as::<_, (String, String)>("select code, name from round where code = $1")
+            .bind(&pos_round)
+            .fetch_optional(&state.pool)
+            .await
+            .unwrap()
+            .ok_or(StatusCode::NOT_FOUND)?;
     let prc = sqlx::query_as::<_, Prc>(
         "select pos_code, round_code, category_code, starts_on, ends_on, is_do \
          from pos_round_category \
@@ -573,7 +584,9 @@ async fn document_list(
     .fetch_all(&state.pool)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(Json(rows.into_iter().map(DocumentRow::from).collect::<Vec<_>>()))
+    Ok(Json(
+        rows.into_iter().map(DocumentRow::from).collect::<Vec<_>>(),
+    ))
 }
 
 #[utoipa::path(
@@ -601,17 +614,22 @@ async fn document_submit(
     let err = |s: StatusCode, m: String| (s, m);
     let db_err = |e: sqlx::Error| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
 
-    if !prc_exists(&state.pool, &pos_code, &pos_round, &pos_category).await.map_err(db_err)? {
-        return Err(err(StatusCode::NOT_FOUND, "no pos_round_category entry".into()));
+    if !prc_exists(&state.pool, &pos_code, &pos_round, &pos_category)
+        .await
+        .map_err(db_err)?
+    {
+        return Err(err(
+            StatusCode::NOT_FOUND,
+            "no pos_round_category entry".into(),
+        ));
     }
-    let (abbrev, volume) = sqlx::query_as::<_, (String, i16)>(
-        "select abbrev, volume from pos where code = $1",
-    )
-    .bind(&pos_code)
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(db_err)?
-    .ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown pos".into()))?;
+    let (abbrev, volume) =
+        sqlx::query_as::<_, (String, i16)>("select abbrev, volume from pos where code = $1")
+            .bind(&pos_code)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(db_err)?
+            .ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown pos".into()))?;
     // Filename-safe category code (may be '' e.g. for ijso/ZaSŠ).
     let category_doc = sqlx::query_scalar::<_, String>(
         "select category_code_document from pos_category where pos_code = $1 and category_code = $2",
@@ -625,15 +643,25 @@ async fn document_submit(
 
     let mut files: Vec<(String, Bytes)> = Vec::new();
     let mut metadata: Vec<SubmitMeta> = Vec::new();
-    while let Some(field) = mp.next_field().await.map_err(|e| err(StatusCode::BAD_REQUEST, e.to_string()))? {
+    while let Some(field) = mp
+        .next_field()
+        .await
+        .map_err(|e| err(StatusCode::BAD_REQUEST, e.to_string()))?
+    {
         match field.name().unwrap_or("") {
             "files" => {
                 let fname = field.file_name().unwrap_or("file").to_string();
-                let data = field.bytes().await.map_err(|e| err(StatusCode::BAD_REQUEST, e.to_string()))?;
+                let data = field
+                    .bytes()
+                    .await
+                    .map_err(|e| err(StatusCode::BAD_REQUEST, e.to_string()))?;
                 files.push((fname, data));
             }
             "metadata" => {
-                let text = field.text().await.map_err(|e| err(StatusCode::BAD_REQUEST, e.to_string()))?;
+                let text = field
+                    .text()
+                    .await
+                    .map_err(|e| err(StatusCode::BAD_REQUEST, e.to_string()))?;
                 metadata = serde_json::from_str(&text)
                     .map_err(|e| err(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
             }
@@ -641,7 +669,10 @@ async fn document_submit(
         }
     }
     if files.is_empty() || metadata.is_empty() {
-        return Err(err(StatusCode::UNPROCESSABLE_ENTITY, "need both files and metadata".into()));
+        return Err(err(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "need both files and metadata".into(),
+        ));
     }
 
     let yy = school_year_yy();
@@ -651,27 +682,53 @@ async fn document_submit(
     let mut saved: Vec<String> = Vec::new();
     for m in &metadata {
         if m.file_index >= files.len() {
-            return Err(err(StatusCode::UNPROCESSABLE_ENTITY, "file_index out of range".into()));
+            return Err(err(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "file_index out of range".into(),
+            ));
         }
         let part = m.document_part.clone().unwrap_or_default();
-        if !part.is_empty() && !code_exists(&mut *tx, "competition_document_part", &part).await.map_err(db_err)? {
-            return Err(err(StatusCode::UNPROCESSABLE_ENTITY, format!("unknown document_part: {part}")));
+        if !part.is_empty()
+            && !code_exists(&mut *tx, "competition_document_part", &part)
+                .await
+                .map_err(db_err)?
+        {
+            return Err(err(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!("unknown document_part: {part}"),
+            ));
         }
-        if !code_exists(&mut *tx, "competition_document_type", &m.document_type).await.map_err(db_err)? {
-            return Err(err(StatusCode::UNPROCESSABLE_ENTITY, format!("unknown document_type: {}", m.document_type)));
+        if !code_exists(&mut *tx, "competition_document_type", &m.document_type)
+            .await
+            .map_err(db_err)?
+        {
+            return Err(err(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!("unknown document_type: {}", m.document_type),
+            ));
         }
         if !valid_ext(&m.document_ext) {
-            return Err(err(StatusCode::UNPROCESSABLE_ENTITY, format!("bad ext: {}", m.document_ext)));
+            return Err(err(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!("bad ext: {}", m.document_ext),
+            ));
         }
         let name = document_name(
-            &abbrev, volume, &pos_round, &category_doc,
+            &abbrev,
+            volume,
+            &pos_round,
+            &category_doc,
             if part.is_empty() { None } else { Some(&part) },
-            &m.document_type, &yy,
+            &m.document_type,
+            &yy,
             m.is_hungarian,
             &m.document_ext,
         );
         if saved.contains(&name) {
-            return Err(err(StatusCode::CONFLICT, format!("duplicate in batch: {name}")));
+            return Err(err(
+                StatusCode::CONFLICT,
+                format!("duplicate in batch: {name}"),
+            ));
         }
         let res = sqlx::query(
             "insert into round_document_submission \
@@ -686,7 +743,7 @@ async fn document_submit(
         .bind(&m.document_ext)
         .bind(m.is_hungarian)
         .bind(&files[m.file_index].0)
-        .bind(&now_ts)
+        .bind(now_ts)
         .execute(&mut *tx)
         .await;
         match res {
@@ -697,7 +754,10 @@ async fn document_submit(
                     .map(|d| d.is_unique_violation())
                     .unwrap_or(false);
                 if is_unique {
-                    return Err(err(StatusCode::CONFLICT, "document already submitted".into()));
+                    return Err(err(
+                        StatusCode::CONFLICT,
+                        "document already submitted".into(),
+                    ));
                 }
                 return Err(db_err(e));
             }
@@ -766,7 +826,11 @@ async fn document_delete(
     Path((pos_code, pos_round, pos_category)): Path<(String, String, String)>,
     Json(payload): Json<DocumentDelete>,
 ) -> Result<StatusCode, StatusCode> {
-    let mut tx = state.pool.begin().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let res = sqlx::query(
         "delete from round_document_submission \
          where pos_code = $1 and round_code = $2 and category_code = $3 \
@@ -798,7 +862,9 @@ async fn document_delete(
     if res.rows_affected() == 0 {
         return Err(StatusCode::BAD_REQUEST);
     }
-    tx.commit().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    tx.commit()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(StatusCode::OK)
 }
 
@@ -906,7 +972,10 @@ struct HealthResponse {
     )
 )]
 async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse>, StatusCode> {
-    match sqlx::query_scalar::<_, i64>("select 1::bigint").fetch_one(&state.pool).await {
+    match sqlx::query_scalar::<_, i64>("select 1::bigint")
+        .fetch_one(&state.pool)
+        .await
+    {
         Ok(_) => Ok(Json(HealthResponse { status: "ok" })),
         Err(_) => Err(StatusCode::SERVICE_UNAVAILABLE),
     }
@@ -977,7 +1046,12 @@ async fn login(
             .build(),
     );
 
-    Ok((jar, Json(LoginResponse { username: payload.username })))
+    Ok((
+        jar,
+        Json(LoginResponse {
+            username: payload.username,
+        }),
+    ))
 }
 
 #[utoipa::path(
@@ -1005,7 +1079,10 @@ where
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         let cookie = jar.get(SESSION_COOKIE).ok_or(StatusCode::UNAUTHORIZED)?;
-        let (id, exp) = cookie.value().split_once(':').ok_or(StatusCode::UNAUTHORIZED)?;
+        let (id, exp) = cookie
+            .value()
+            .split_once(':')
+            .ok_or(StatusCode::UNAUTHORIZED)?;
         let id: i64 = id.parse().map_err(|_| StatusCode::UNAUTHORIZED)?;
         let exp: i64 = exp.parse().map_err(|_| StatusCode::UNAUTHORIZED)?;
         if exp < Utc::now().timestamp() {
@@ -1029,14 +1106,12 @@ struct MeResponse {
     )
 )]
 async fn me(State(state): State<AppState>, auth: AuthUser) -> Result<Json<MeResponse>, StatusCode> {
-    let (username,) = sqlx::query_as::<_, (String,)>(
-        "select username from app_user where id = $1",
-    )
-    .bind(auth.id)
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-    .ok_or(StatusCode::UNAUTHORIZED)?;
+    let (username,) = sqlx::query_as::<_, (String,)>("select username from app_user where id = $1")
+        .bind(auth.id)
+        .fetch_optional(&state.pool)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .ok_or(StatusCode::UNAUTHORIZED)?;
     Ok(Json(MeResponse { username }))
 }
 
@@ -1073,17 +1148,29 @@ async fn round_info_list(
     .fetch_all(&state.pool)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(Json(rows.into_iter().map(
-        |(round_code, category_code, starts_on, ends_on, received_on, distributed_on, updated_on)| RoundInfoRow {
-            round_code,
-            category_code,
-            starts_on: fmt_date(&starts_on),
-            ends_on: ends_on.map(|d| fmt_date(&d)),
-            received_on: received_on.map(|d| fmt_date(&d)),
-            distributed_on: distributed_on.map(|d| fmt_date(&d)),
-            updated_on: updated_on.map(|t| fmt_ts(&t)),
-        },
-    ).collect()))
+    Ok(Json(
+        rows.into_iter()
+            .map(
+                |(
+                    round_code,
+                    category_code,
+                    starts_on,
+                    ends_on,
+                    received_on,
+                    distributed_on,
+                    updated_on,
+                )| RoundInfoRow {
+                    round_code,
+                    category_code,
+                    starts_on: fmt_date(&starts_on),
+                    ends_on: ends_on.map(|d| fmt_date(&d)),
+                    received_on: received_on.map(|d| fmt_date(&d)),
+                    distributed_on: distributed_on.map(|d| fmt_date(&d)),
+                    updated_on: updated_on.map(|t| fmt_ts(&t)),
+                },
+            )
+            .collect(),
+    ))
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -1137,36 +1224,106 @@ async fn timeline(State(state): State<AppState>) -> Json<Vec<TimelineEntry>> {
     .await
     .unwrap();
     let iso = |d: &NaiveDate| d.format("%Y-%m-%d").to_string();
-    Json(rows
-        .into_iter()
-        .map(|r| TimelineEntry {
-            pos_code: r.pos_code,
-            human_code: r.human_code,
-            round_code: r.round_code,
-            round_label: capitalize(&r.round_label),
-            category_code: r.category_code,
-            starts_on: iso(&r.starts_on),
-            ends_on: r.ends_on.as_ref().map(|d| iso(d)),
-            is_do: r.is_do,
-            received_on: r.received_on.as_ref().map(|d| iso(d)),
-            distributed_on: r.distributed_on.as_ref().map(|d| iso(d)),
-        })
-        .collect())
+    Json(
+        rows.into_iter()
+            .map(|r| TimelineEntry {
+                pos_code: r.pos_code,
+                human_code: r.human_code,
+                round_code: r.round_code,
+                round_label: capitalize(&r.round_label),
+                category_code: r.category_code,
+                starts_on: iso(&r.starts_on),
+                ends_on: r.ends_on.as_ref().map(iso),
+                is_do: r.is_do,
+                received_on: r.received_on.as_ref().map(iso),
+                distributed_on: r.distributed_on.as_ref().map(iso),
+            })
+            .collect(),
+    )
 }
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(health, login, logout, me, terminovnik, podklady, enum_lookup, document_list, document_submit, document_delete, round_info_get, round_info_update, round_info_list, timeline),
-    components(schemas(HealthResponse, LoginRequest, LoginResponse, MeResponse, TerminovnikResponse, PosGroup, CategoryRow, Cell, PodkladyResponse, DocumentRow, SubmitResponse, DocumentDelete, RoundInfoResponse, RoundInfoUpdate, RoundInfoRow, TimelineEntry))
+    paths(
+        health,
+        login,
+        logout,
+        me,
+        terminovnik,
+        podklady,
+        enum_lookup,
+        document_list,
+        document_submit,
+        document_delete,
+        round_info_get,
+        round_info_update,
+        round_info_list,
+        timeline
+    ),
+    components(schemas(
+        HealthResponse,
+        LoginRequest,
+        LoginResponse,
+        MeResponse,
+        TerminovnikResponse,
+        PosGroup,
+        CategoryRow,
+        Cell,
+        PodkladyResponse,
+        DocumentRow,
+        SubmitResponse,
+        DocumentDelete,
+        RoundInfoResponse,
+        RoundInfoUpdate,
+        RoundInfoRow,
+        TimelineEntry
+    ))
 )]
 struct ApiDoc;
 
+fn build_app(state: AppState) -> Router {
+    Router::new()
+        .route("/api/health", get(health))
+        .route("/api/login", post(login))
+        .route("/api/logout", post(logout))
+        .route("/api/me", get(me))
+        .route("/api/terminovnik", get(terminovnik))
+        .route(
+            "/api/podklady/{pos_code}/{pos_round}/{pos_category}",
+            get(podklady),
+        )
+        .route("/api/enum/{schema}", get(enum_lookup))
+        .route(
+            "/api/document/{pos_code}/{pos_round}/{pos_category}/submit",
+            post(document_submit).layer(DefaultBodyLimit::max(100 * 1024 * 1024)),
+        )
+        .route(
+            "/api/document/{pos_code}/{pos_round}/{pos_category}",
+            get(document_list).delete(document_delete),
+        )
+        .route("/api/round-info/{pos_category}", get(round_info_list))
+        .route(
+            "/api/round-info/{pos_category}/{round_code}/{category_code}",
+            get(round_info_get),
+        )
+        .route(
+            "/api/round-info/{pos_category}/{round_code}/{category_code}",
+            post(round_info_update),
+        )
+        .route("/api/timeline", get(timeline))
+        .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))
+        .layer(CorsLayer::permissive())
+        .with_state(state)
+}
+
 #[tokio::main]
 async fn main() {
-    let database_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://nivam_website_user@localhost/nivam_website_local".to_string());
-    let document_dir =
-        std::path::PathBuf::from(std::env::var("DOCUMENT_DIR").unwrap_or_else(|_| "../data/pos-documents".to_string()));
+    let database_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+        "postgres://nivam_website_user@localhost/nivam_website_local".to_string()
+    });
+    let document_dir = std::path::PathBuf::from(
+        std::env::var("DOCUMENT_DIR").unwrap_or_else(|_| "../data/pos-documents".to_string()),
+    );
     let bind = std::env::var("API_BIND").unwrap_or_else(|_| "127.0.0.1:3000".to_string());
     let session_secret = std::env::var("SESSION_SECRET").unwrap_or_else(|_| {
         eprintln!("warning: SESSION_SECRET not set, using insecure dev default");
@@ -1175,23 +1332,11 @@ async fn main() {
     let cookie_key = Key::from(session_secret.as_bytes());
     let pool = PgPool::connect(&database_url).await.unwrap();
 
-    let app = Router::new()
-        .route("/api/health", get(health))
-        .route("/api/login", post(login))
-        .route("/api/logout", post(logout))
-        .route("/api/me", get(me))
-        .route("/api/terminovnik", get(terminovnik))
-        .route("/api/podklady/{pos_code}/{pos_round}/{pos_category}", get(podklady))
-        .route("/api/enum/{schema}", get(enum_lookup))
-        .route("/api/document/{pos_code}/{pos_round}/{pos_category}/submit", post(document_submit).layer(DefaultBodyLimit::max(100 * 1024 * 1024)))
-        .route("/api/document/{pos_code}/{pos_round}/{pos_category}", get(document_list).delete(document_delete))
-        .route("/api/round-info/{pos_category}", get(round_info_list))
-        .route("/api/round-info/{pos_category}/{round_code}/{category_code}", get(round_info_get))
-        .route("/api/round-info/{pos_category}/{round_code}/{category_code}", post(round_info_update))
-        .route("/api/timeline", get(timeline))
-        .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))
-        .layer(CorsLayer::permissive())
-        .with_state(AppState { pool, document_dir, cookie_key });
+    let app = build_app(AppState {
+        pool,
+        document_dir,
+        cookie_key,
+    });
 
     let listener = tokio::net::TcpListener::bind(&bind).await.unwrap();
     println!("listening on http://{bind}/api/terminovnik");
