@@ -1,0 +1,110 @@
+# Architecture
+
+Nivam website: management of POS (predmetová olympiáda) competitions — rounds, categories,
+document submissions, timelines. Two deployable pieces: a Rust API binary and a static client.
+
+## 1. Purpose & actors
+
+- **Public (no login)**: terminovník calendar grid, podklady detail, timeline, enum lookups,
+  document listing, round-info reads.
+- **Authenticated (signed session cookie)**: login/logout/me, document submit (multipart upload),
+  document delete, round-info update.
+- Role model (admin / pos chairman / author-collective leader) is designed but **not yet
+  enforced** — any logged-in user can currently hit all protected routes.
+
+## 2. Components
+
+| Component | Tech | Role |
+|---|---|---|
+| `api/` | axum 0.8 single binary, sqlx runtime-checked SQL, utoipa + Swagger UI | REST API on `API_BIND` (default `127.0.0.1:3000`) |
+| `client/` | vite build of static HTML pages + alpinejs + htmx → `client/dist` | SPA served by nginx |
+| PostgreSQL | localhost only | all relational data (`docs/schema.md`) |
+| `DOCUMENT_DIR` | filesystem, e.g. `/srv/nivam/data/test` | uploaded competition documents, layout `{pos}/{round}/{category}/{filename}` |
+| nginx | reverse proxy + static root + TLS (certbot) | see `docs/setup-test-server.md` |
+| systemd | `nivam-api-test.service` (and a separate prod unit) | runs the API binary |
+
+Crate-level dependency rationale: `docs/001-api-main/dependencies.md`.
+Feature/responsibility map of the current single-file API: `docs/001-api-main/responsibility-map.md`.
+
+## 3. Request flow
+
+**Production/test:**
+
+```
+browser ──https──> nginx :443 (root=/srv/nivam/build/client, client_max_body_size 100m)
+                    │  location /api/ → proxy_pass http://127.0.0.1:3000 (prod: 3001)
+                    ▼
+              nivam-api (systemd) ──> PostgreSQL (localhost)
+                              └────> DOCUMENT_DIR (file writes on submit)
+```
+
+nginx SPA fallbacks (mirror `client/vite.config.js`, 2-segment rule first):
+`/`, `/terminovnik` → terminovnik.html; `/timeline` → timeline.html;
+`/podklady/{p}/{r}` → podklady_round.html, `/podklady/{p}/{r}/{c}` → podklady.html;
+same for `/documents/...`. Dotfiles denied.
+
+**Local dev:** `make client` (vite :5173, proxies `/api` → `http://127.0.0.1:3000`, same SPA
+fallbacks) + `make api` (binary on `API_BIND`).
+
+## 4. Auth flow
+
+`POST /api/login` {username, password} → argon2 verify against `app_user.password_hash` →
+signed cookie `nivam_session` = `{user_id}:{exp}`, 7-day TTL, HttpOnly, SameSite=Lax, signed
+with `SESSION_SECRET`. The `AuthUser` extractor parses + expiry-checks the cookie on protected
+routes (401 otherwise). `POST /api/logout` clears it. No server-side session store.
+
+## 5. Document submit flow (multipart, auth, 100 MiB body limit)
+
+1. Validate `pos_round_category` exists; load `pos.abbrev/volume` and
+   `pos_category.category_code_document`.
+2. Parse multipart: `files[]` + `metadata` (JSON array of {file_index, document_part,
+   document_type, document_ext, is_hungarian}).
+3. Per file: whitelist-validate part/type codes and ext; build filename
+   `{abbrev}{volume}{round}{category}{part?}{type}{yy}{m?}.{ext}` (`yy` = school-year suffix);
+   reject in-batch duplicates (409).
+4. DB transaction: insert rows (unique violation → 409), upsert `round_category_submission_info`
+   (received_on = today on first insert), **commit**.
+5. **After commit**: create `{DOCUMENT_DIR}/{pos}/{round}/{cat}/` and write the files.
+   ⚠ Known weakness: a filesystem failure here leaves DB rows without files (no rollback of
+   the committed rows, no compensation). Candidate for a Phase-2 fix/ADR.
+
+## 6. Environments
+
+| | Local dev | Test server | Prod |
+|---|---|---|---|
+| Host | dev machine | `test.nivam-ulohy.online` | same device |
+| API bind | `127.0.0.1:3000` (env `API_BIND`) | `127.0.0.1:3000` | `127.0.0.1:3001` |
+| Config | env vars / Makefile defaults | `/etc/nivam/api-test.env` (mode 640, root:nivam-test) | separate env file |
+| DB | `nivam_website_local` | `nivam_website_test` | separate database |
+| `SESSION_SECRET` | insecure dev fallback (warns) | random 64 chars | **different** random value |
+| Files | `../data/pos-documents` | `/srv/nivam/data/test` | separate dir |
+| Deploy | `make api` | `deploy/deploy-test.sh` over SSH (see below) | separate service/env |
+
+Test-server layout (`/srv/nivam`): `app` (git clone), `build/api` (`CARGO_TARGET_DIR`, release
+binary + `.bak`), `build/client` (nginx web root), `data/test` (`DOCUMENT_DIR`), `backups`
+(daily pg_dump + tar of DOCUMENT_DIR, monthly snapshot).
+
+`deploy/deploy-test.sh` sequence: `git pull` → **stop** `nivam-api-test` (old binary never runs
+against half-migrated schema; trap restarts it on failure) → `sqlx migrate run` (every deploy;
+`--seed` flag for first deploy only) → keep previous binary as `.bak` → clean release build of api
++ client build → rsync `client/dist` → restart → health checks (`systemctl is-active`,
+`curl 127.0.0.1:3000/api/health`, `curl https://test.nivam-ulohy.online/api/health`).
+Rollback: restore `.bak` binary + restart, or `git checkout <prev-sha>` + rerun.
+Provisioning details: `docs/setup-test-server.md`.
+
+## 7. Cross-cutting conventions
+
+- **Time**: DB timestamps UTC (`now() at time zone 'UTC'`); API displays Europe/Bratislava,
+  sk-SK locale; dates `D.M.YYYY`; `/api/timeline` returns ISO `%Y-%m-%d`.
+- **Filenames**: `{abbrev}{volume}{round}{category}{part?}{type}{yy}{m?}.{ext}` — `m` suffix =
+  Hungarian translation; `yy` = two-digit school-year (Sep–Dec belongs to ending year).
+- **CORS**: `CorsLayer::permissive()` — fine for dev; tighten to the known origins before prod.
+- **Body limit**: 100 MiB only on the submit route (nginx `client_max_body_size 100m` matches).
+- **Error handling**: read handlers currently `unwrap()` DB errors (panic); write handlers map to
+  `StatusCode`. Phase 2 should unify — see `docs/001-api-main/responsibility-map.md`.
+
+## 8. Feature docs
+
+- `docs/001-api-main/` — current state of the monolithic `api/src/main.rs` (responsibility map,
+  dependency map). After the Phase-2 split these are superseded by per-module feature docs
+  (`docs/NNN-feature/`).

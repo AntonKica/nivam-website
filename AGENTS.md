@@ -1,0 +1,163 @@
+# AGENTS.md — nivam-website
+
+Entry point for anyone (human or agent) working in this repo. Read this first.
+
+## 1. Overview
+
+Nivam website: management of POS (predmetová olympiáda) competitions — rounds, categories,
+document submissions, timelines.
+
+| Component | Tech | Notes |
+|---|---|---|
+| `api/` | Rust, axum 0.8, sqlx (Postgres), utoipa | single binary; runtime-checked SQL; see `docs/001-api-main/` |
+| `client/` | vite + alpinejs + htmx, static HTML pages | no build-time framework; `client/dist` is the nginx web root |
+| `api/migrations/` | SQL (sqlx-cli) | schema source of truth; see `docs/schema.md` |
+| `enums/` | CSV seed files | loaded by `make db-seed` |
+| `data/` | `DOCUMENT_DIR` | uploaded competition documents (backed up separately from DB) |
+| `deploy/` | shell + systemd + nginx | test server deploy; see `docs/setup-test-server.md` |
+
+## 2. Repo layout
+
+```
+├── AGENTS.md            this file
+├── Makefile             db-*, api, client targets
+├── api/                 Rust API (src/main.rs, migrations/, Cargo.toml)
+├── client/              static site (vite, alpine, htmx)
+├── data/                uploaded documents (DOCUMENT_DIR)
+├── docs/                architecture.md, schema.md, NNN-feature/, adr/, setup-test-server.md
+├── deploy/              deploy-test.sh
+├── enums/               CSV seeds for lookup tables
+└── shell.nix            dev shell: sqlx-cli, sqlite, python (openpyxl, pandas)
+```
+
+## 3. Style
+
+### Rust (`api/`)
+
+- `cargo fmt` defaults — **no `rustfmt.toml`**; do not add one without an ADR.
+- `cargo clippy --all-targets -- -D warnings` must pass — required for all new/changed code.
+- No `.unwrap()` in HTTP handlers (Phase 2 removes the existing ones); map errors to `StatusCode`.
+- Every route carries `#[utoipa::path]` and is registered in `ApiDoc`.
+- SQL: runtime-checked `query`/`query_as` only (no sqlx macros — see ADR when written).
+  Dynamic table names must be whitelisted.
+
+### Client (`client/`)
+
+- Plain HTML + alpinejs + htmx. **No formatter/linter is configured — do not add one**
+  without an ADR. Keep markup/JS hand-consistent with existing pages.
+
+### Docs stay in sync
+
+- Every committed change must update the affected docs in the same commit:
+  routes/behavior → `docs/NNN-feature/` + `docs/architecture.md`,
+  schema → `api/migrations/` + `docs/schema.md`,
+  tooling/style/env → this `AGENTS.md`.
+- Verify the change against these files before committing; add/remove/update as needed.
+
+## 4. Tooling & commands
+
+```bash
+# environment
+nix-shell                       # provides sqlx-cli, psql-less sqlite, python; rust from system
+
+# build / format / lint / test (api)
+cd api
+cargo build                     # add --release for server (CARGO_TARGET_DIR on server)
+cargo fmt --check               # or cargo fmt to apply
+cargo clippy --all-targets -- -D warnings
+cargo test                      # Phase 1 adds characterization tests; none exist yet
+
+# database (from repo root; DATABASE_URL default in Makefile)
+make db-setup                   # clean + migrate + seed (destructive)
+make db-migrate                 # sqlx migrate run --source api/migrations
+make db-seed                    # load enums/*.csv via psql \copy
+make db-revert                  # revert last migration
+make db-clean                   # drop schema public cascade
+
+# run
+make api                        # cargo run, DATABASE_URL + DOCUMENT_DIR set
+make api-watch                  # cargo watch -x run
+make client                     # vite dev server
+```
+
+API env vars (all optional, defaults in `api/src/main.rs` `main()`):
+
+| Var | Default | Purpose |
+|---|---|---|
+| `DATABASE_URL` | `postgres://nivam_website_user@localhost/nivam_website_local` | Postgres |
+| `DOCUMENT_DIR` | `../data/pos-documents` | upload destination |
+| `API_BIND` | `127.0.0.1:3000` | listen address |
+| `SESSION_SECRET` | insecure dev fallback (warns) | cookie signing key — **must be set in prod** |
+
+### Agent tooling
+
+- Linux shell (bash), git, cargo/rust (system toolchain), node/npm (client), sqlx-cli, psql.
+- `nix-shell` additionally provides sqlite and python3 with openpyxl + pandas — useful for
+  inspecting `.xlsx`/CSV seeds in `enums/` and `data/`.
+- Agents may use these freely for inspection and scripting; changes to the repo still go
+  through the workflow in §6.
+
+### Extending agent tooling
+
+- Use only the tools already in your disposal — and use them to their fullest
+  capabilities before asking for more.
+- If a tool would greatly help and simplify a task solution, you may request adding it,
+  with justification of why the existing tools are insufficient.
+- The user may install the requested tool or deny the request.
+- Priority is to minimize the tools required for executing tasks — do not accumulate tools.
+
+## 5. Docs
+
+| Location | Content |
+|---|---|
+| `AGENTS.md` | this file: style, tooling, workflow |
+| `docs/architecture.md` | system architecture, crate-level dependency rationale |
+| `docs/schema.md` | DB schema (from `api/migrations/`) |
+| `docs/NNN-feature/` | per-feature docs (behavior, endpoints, edge cases) |
+| `docs/adr/xxx-*.md` | architectural decision records (created when needed, mainly Phase 2) |
+| `docs/setup-test-server.md` | one-time test server provisioning (Arch) |
+
+Living docs reference **module paths** (`api/src/auth.rs`), never line numbers.
+
+## 6. Bootstrap workflow (temporary)
+
+> **This section describes the one-time bootstrap of agentic coding into this repo
+> (document existing code → guard it with tests → refactor). It does NOT apply to future
+> feature development. Once the bootstrap is complete, replace this section with the normal
+> development workflow, or delete it.**
+
+Per bootstrap task, three phases:
+
+1. **Phase 0 — docs**: bootstrap/extend docs from existing code (`docs/NNN-feature/`).
+2. **Phase 1 — tests**: characterization tests guarding current behavior (must pass before
+   and after refactor).
+3. **Phase 2 — refactor**: restructure code; ADRs (`docs/adr/`) required for architectural
+   decisions to avoid mistakes down the line.
+
+Interaction loop per bootstrap task: task described → solution proposed → review → resolve →
+implement → review → next task.
+
+## 7. Commits
+
+- Conventional Commits 1.0.0: `<type>[optional scope]: <description>`
+  — imperative mood, lowercase, no trailing period.
+- Types: `feat fix docs refactor test chore style perf build ci`
+- Scope (optional): `api client docs db deploy ...`
+- Breaking change: `feat(api)!: ...` and/or a `BREAKING CHANGE:` footer.
+- Footers allowed per spec (`Signed-off-by`, `Co-Authored-By`, ...).
+- Always commit with `-s` (equivalent to `--signoff`) so git appends the
+  `Signed-off-by:` trailer.
+- Stage only the specific files you changed — never `git add *` / `git add -A`;
+  review `git status` first and add files by name.
+- Agent-generated commits append generator + model name as footers:
+  `Generated by Mistral Vibe (<model>).` and `Co-Authored-By: Mistral Vibe <vibe@mistral.ai>`.
+- `<model>` is resolved at commit time, never hardcoded: take `$VIBE_ACTIVE_MODEL` if set,
+  else `active_model` from `$VIBE_HOME/config.toml` (default `~/.vibe/config.toml`), then map
+  that alias to the actual model via the `name` field of the matching `[[models]]` entry
+  (alias ≠ name, e.g. `mistral-large` → `mistral-large-4-0`).
+
+## 8. Deploy
+
+Test server `test.nivam-ulohy.online`: `deploy/deploy-test.sh` (rsync + systemd restart of
+`nivam-api-test`). Provisioning: `docs/setup-test-server.md`. Prod runs on the same device —
+separate service/env, never reuse the test `SESSION_SECRET` or database.
