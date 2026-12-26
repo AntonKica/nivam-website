@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into app_user (username, password_hash) values ('admin', $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "591e64d8170c90bdcbf7ee8c3e055020fa0ea84db2af116052693bd718c8336a"
+}

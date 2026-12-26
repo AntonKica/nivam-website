@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into competition_document_type (code, name) values ('ul','úlohy'), ('ri','riešenia')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "dd8003ff13075b65ed9ac4bbc6005e3973d12d206be4bfcc1648d89c9fc6035f"
+}

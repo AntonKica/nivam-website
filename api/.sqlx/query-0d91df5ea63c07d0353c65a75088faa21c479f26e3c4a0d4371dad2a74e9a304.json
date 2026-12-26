@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into competition_document_part (code, name) values ('','žiadna časť'), ('tr','teória')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "0d91df5ea63c07d0353c65a75088faa21c479f26e3c4a0d4371dad2a74e9a304"
+}
