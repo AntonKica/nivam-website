@@ -125,3 +125,5 @@ Provisioning details: `docs/setup-test-server.md`.
   `api/src/main.rs`; superseded by the module layout in ADR-002
   (`api/src/`: `main.rs` binary + `lib.rs` + `app/auth/util/terminovnik/podklady/enums/documents/round_info/timeline.rs`).
 - `docs/002-api-tests/` — test harness.
+- `docs/003-client/` — client responsibility map (`client/src/main.js` Alpine components,
+  HTML pages, vite/nginx routing).

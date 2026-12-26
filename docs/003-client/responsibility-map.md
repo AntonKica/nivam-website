@@ -1,0 +1,63 @@
+# Responsibility map: client (vite + Alpine.js + htmx)
+
+Static multi-page site, no build-time framework. Every page loads the single entry
+`client/src/main.js` (`<script type="module">`); Alpine components are registered there
+via `Alpine.data('<name>')` and bound in the HTML via `x-data="<name>"`. Anchors below are
+component/file names, not line numbers.
+
+## Build & routing
+
+- `client/vite.config.js` — build inputs are the 6 HTML pages → `client/dist/` (nginx web
+  root). The `spaFallback` plugin maps pretty URLs to pages **in dev/preview only**:
+  `/` and `/terminovnik` → `terminovnik.html`, `/timeline` → `timeline.html`,
+  `/podklady/:pos/:round` → `podklady_round.html`, `/podklady/:pos/:round/:cat` →
+  `podklady.html`, same for `/documents/…`. Dev server proxies `/api` → `127.0.0.1:3000`.
+- Prod routing is nginx `try_files` regex locations (`docs/setup-test-server.md`):
+  same URL shapes → same HTML files; `/api/` → the axum binary.
+- `htmx.org` is imported in `main.js` but **no `hx-*` attribute exists in any page** —
+  htmx is currently dead weight.
+
+## `client/src/main.js` concern map
+
+| Concern | Anchor (`Alpine.data`) | Responsibility |
+|---|---|---|
+| Bootstrap | top of `main.js`, `Alpine.start()` | imports Alpine + htmx, `window.Alpine`, starts Alpine |
+| Terminovnik grid | `'terminovnik'` | fetches `/api/terminovnik` + `/api/enum/pos` + `/api/enum/round`; sorts rounds by `ROUND_ORDER`; flattens pos→categories→cells into single-root `x-for` rows; `cellLabel`/`cellTitle` render date + `[P/D]` status |
+| Podklady detail | `'podklady'` | parses `/podklady/:pos/:round/:cat` from `location.pathname`; fetches `/api/podklady/…` (404 → "Neexistuje") + `/api/round-info/…`; links to documents page |
+| Documents (per-category) | `'documents'` | `/documents/:pos/:round/:cat`: fetches all 5 enums + `/api/document/…` + `/api/round-info/…`; builds `filenameRx` from enum codes (longest-first alternations, abbrev anchored); `parseFilename` prefills part/type/hungarian/ext; `addFiles` dedups by name\|size\|mtime; `validate` (100 MB total, in-batch dup, already-submitted, missing type, filename/context mismatch warnings); `nameFromAttrs`/`generatedName`; `saveRoundInfo` (POST round-info); `submitAll` (multipart `files`+`metadata`, reload on success); `deleteDoc` (DELETE) |
+| Auth bar | `'auth'` | on both documents pages: `/api/me` on load, `/api/login` (field `password_hash` carries plaintext), `/api/logout`; signed `nivam_session` cookie |
+| Podklady round overview | `'podklady_round'` | `/podklady/:pos/:round`: `/api/enum/pos` + `/api/enum/round` + `/api/round-info/:pos` filtered to the round; table of categories with dates + P/D |
+| Documents round (grouped) | `'documents_round'` | `/documents/:pos/:round`: like `'documents'` but category is per file (parsed from filename or chosen manually); fetches `/api/document/…` **per category**; `submitAll` groups entries by category → one POST per category; `deleteDoc` per category |
+| Timeline | `'timeline'` | `/timeline`: `/api/timeline`; client-side bucketing by `starts_on` (past / ≤10 d / ≤20 d / >20 d); flat `view` list of sec/row items for single-root `x-for`; `dateText` mirrors server `cell_text` rules; `fmtD` D.M.YYYY |
+
+## HTML pages
+
+| File | URL (dev fallback = nginx `try_files`) | `x-data` | API endpoints used |
+|---|---|---|---|
+| `terminovnik.html` | `/`, `/terminovnik` | `terminovnik` | terminovnik, enum/pos, enum/round |
+| `podklady_round.html` | `/podklady/:pos/:round` | `podklady_round` | enum/pos, enum/round, round-info/:pos |
+| `podklady.html` | `/podklady/:pos/:round/:cat` | `podklady` | podklady/…, round-info/… |
+| `documents_round.html` | `/documents/:pos/:round` | `auth`, `documents_round` | enum/*, document/… per category, document submit/delete |
+| `documents.html` | `/documents/:pos/:round/:cat` | `auth`, `documents` | enum/*, document/…, round-info/…, submit/delete |
+| `timeline.html` | `/timeline` | `timeline` | timeline |
+
+All pages share inline `<style>` (Calibri, bordered tables, `.error` red) — duplicated per
+file; only `documents*.html` have the auth topbar.
+
+## Observations (Phase 2 candidates)
+
+- **Duplicated logic**: `'documents'` and `'documents_round'` share the filename-regex
+  builder, `parseFilename`, `extOf`, validation, `nameFromAttrs`, `partName`/`typeName`
+  (~200 lines) — they differ only in category handling (fixed vs per-file). Extract into
+  a shared Alpine factory or plain module functions.
+- `htmx` imported but unused — either use it or drop the dependency.
+- `submitAll` does `window.location.reload()` on success — fine, but any error mid-way in
+  `documents_round` (multi-category) leaves earlier categories committed and the UI stale
+  until reload.
+- Errors are shown as raw `String(e)` / `HTTP <status>` — no structured error display
+  (mirrors the API's plain-text errors; see `docs/backlog.md` ApiError).
+- `terminovnik.html` `<h2>` hardcodes "školskom roku 2026/2027" — goes stale each year.
+- Filename convention `{abbrev}{volume}{round}{category_doc}[{part}]{type}{yy}[m].{ext}`
+  is implemented **twice** (server `api/src/util.rs::document_name`, client `nameFromAttrs` /
+  `filenameRx` in `main.js`) — the two must be kept in sync manually; worth a shared spec
+  in `docs/schema.md` or a feature doc.
