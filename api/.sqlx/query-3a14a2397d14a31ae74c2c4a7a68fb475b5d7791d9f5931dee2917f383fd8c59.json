@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select pos_code, round_code, category_code, received_on, distributed_on from round_category_submission_info",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pos_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "round_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "category_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "received_on",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 4,
+        "name": "distributed_on",
+        "type_info": "Date"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "3a14a2397d14a31ae74c2c4a7a68fb475b5d7791d9f5931dee2917f383fd8c59"
+}

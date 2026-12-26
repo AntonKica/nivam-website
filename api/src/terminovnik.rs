@@ -87,50 +87,57 @@ fn cell_text(p: &Prc) -> String {
 pub async fn terminovnik(State(state): State<AppState>) -> Json<TerminovnikResponse> {
     let pool = &state.pool;
 
-    let pos_codes = sqlx::query_as::<_, (String,)>("select code from pos order by volume desc")
+    let pos_codes: Vec<String> = sqlx::query!("select code from pos order by volume desc")
         .fetch_all(pool)
         .await
-        .unwrap();
+        .unwrap()
+        .into_iter()
+        .map(|r| r.code)
+        .collect();
 
-    let rounds = sqlx::query_as::<_, (String, String)>(
+    let round_heads: Vec<RoundHead> = sqlx::query!(
         "select code, name from round \
          order by case code when 'dk' then 0 when 'sk' then 1 when 'ok' then 2 \
-                          when 'kk' then 3 when 'ck' then 4 else 5 end",
+                          when 'kk' then 3 when 'ck' then 4 else 5 end"
     )
     .fetch_all(pool)
     .await
-    .unwrap();
+    .unwrap()
+    .into_iter()
+    .map(|r| RoundHead {
+        label: capitalize(&r.name),
+        code: r.code,
+    })
+    .collect();
 
-    let prcs = sqlx::query_as::<_, Prc>(
+    let prcs = sqlx::query_as!(
+        Prc,
         "select pos_code, round_code, category_code, starts_on, ends_on, is_do \
-         from pos_round_category",
+         from pos_round_category"
     )
     .fetch_all(pool)
     .await
     .unwrap();
 
     let submissions: HashMap<(String, String, String), (NaiveDate, Option<NaiveDate>)> =
-        sqlx::query_as::<_, (String, String, String, NaiveDate, Option<NaiveDate>)>(
+        sqlx::query!(
             "select pos_code, round_code, category_code, received_on, distributed_on \
-             from round_category_submission_info",
+             from round_category_submission_info"
         )
         .fetch_all(pool)
         .await
         .unwrap()
         .into_iter()
-        .map(|(p, r, c, received, distributed)| ((p, r, c), (received, distributed)))
-        .collect();
-
-    let round_heads: Vec<RoundHead> = rounds
-        .into_iter()
-        .map(|(code, name)| RoundHead {
-            label: capitalize(&name),
-            code,
+        .map(|r| {
+            (
+                (r.pos_code, r.round_code, r.category_code),
+                (r.received_on, r.distributed_on),
+            )
         })
         .collect();
 
     let mut groups = Vec::new();
-    for (pos_code,) in pos_codes {
+    for pos_code in pos_codes {
         let mut cats: Vec<&Prc> = prcs.iter().filter(|p| p.pos_code == pos_code).collect();
         cats.sort_by(|a, b| a.category_code.cmp(&b.category_code));
         let mut categories = Vec::new();
