@@ -112,13 +112,14 @@ Provisioning details: `docs/setup-test-server.md`.
   `make db-create-test`). Fixtures are seeded programmatically in Rust; CSV seeds are not
   used as test fixtures.
 - Run: `make test-api` (or `cd api && DATABASE_URL=... cargo test`).
-- dev-dependencies (`sqlx` with `macros`+`migrate`, `tower/util`, `tempfile`) are excluded
-  from release builds, so the shipped binary keeps runtime-checked SQL only.
+- dev-dependencies (`sqlx` `migrate` for `#[sqlx::test]`, `tower/util`, `tempfile`) are
+  excluded from release builds; all SQL uses compile-time `query!` macros (ADR-001) with
+  the committed `api/.sqlx/` offline cache.
 - Details: `docs/002-api-tests/test-harness.md`.
 
 ## 9. Feature docs
 
-- `docs/001-api-main/` — current state of the monolithic `api/src/main.rs` (responsibility map,
-  dependency map). After the Phase-2 split these are superseded by per-module feature docs
-  (`docs/NNN-feature/`).
+- `docs/001-api-main/` — historical responsibility/dependency map of the pre-split
+  `api/src/main.rs`; superseded by the module layout in ADR-002
+  (`api/src/`: `main.rs` binary + `lib.rs` + `app/auth/util/terminovnik/podklady/enums/documents/round_info/timeline.rs`).
 - `docs/002-api-tests/` — test harness.

@@ -1,7 +1,17 @@
-# Responsibility map: `api/src/main.rs`
+# Responsibility map: `api/src/main.rs` — SUPERSEDED by the Phase 2 split (ADR-002)
+
+> `api/src/main.rs` was split into a lib crate with per-concern modules — see
+> `docs/adr/002-lib-bin-split.md`. This map is kept as the historical concern inventory;
+> current locations: bootstrap → `src/main.rs` (thin binary) + `src/app.rs` (`build_app`),
+> shared state → `src/app.rs`, auth → `src/auth.rs`, utils → `src/util.rs`,
+> validators → `src/enums.rs` (`code_exists`) + `src/documents.rs` (`prc_exists`),
+> terminovnik → `src/terminovnik.rs`, podklady → `src/podklady.rs`,
+> enum lookup → `src/enums.rs`, documents → `src/documents.rs`,
+> round info → `src/round_info.rs`, timeline → `src/timeline.rs`,
+> health + ApiDoc → `src/app.rs`.
 
 Single-file axum 0.8 API (PostgreSQL via sqlx, utoipa OpenAPI + Swagger UI).
-All line numbers refer to `api/src/main.rs` (1199 lines) at the time of writing.
+All line numbers refer to the pre-split `api/src/main.rs` (1199 lines) at the time of writing.
 
 ## Concern map
 

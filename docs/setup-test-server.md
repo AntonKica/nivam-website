@@ -116,7 +116,7 @@ server {
 
     root /srv/nivam/build/client;
 
-    # match the API's 100 MB multipart limit (DefaultBodyLimit in api/src/main.rs)
+    # match the API's 100 MB multipart limit (DefaultBodyLimit in api/src/app.rs build_app)
     client_max_body_size 100m;
 
     location /api/ {

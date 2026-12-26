@@ -21,7 +21,7 @@ document submissions, timelines.
 ```
 ├── AGENTS.md            this file
 ├── Makefile             db-*, api, client targets
-├── api/                 Rust API (src/main.rs, migrations/, Cargo.toml)
+├── api/                 Rust API (src/main.rs thin binary + src/lib.rs modules, migrations/, Cargo.toml — ADR-002)
 ├── client/              static site (vite, alpine, htmx)
 ├── data/                uploaded documents (DOCUMENT_DIR)
 ├── docs/                architecture.md, schema.md, NNN-feature/, adr/, setup-test-server.md

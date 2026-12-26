@@ -1,13 +1,13 @@
 # Test harness: `api/src/tests.rs`
 
 Characterization tests for the API (bootstrap Phase 1a/1). Goal: guard the CURRENT behavior
-of `api/src/main.rs` so the Phase 2 refactor is safe.
+so refactors (Phase 2 module split, ADR-002) are safe.
 
 ## Design
 
-- Tests live **in-crate** (`api/src/tests.rs`, `#[cfg(test)] mod tests;` in `main.rs`) because
-  the crate is a binary — integration tests in `tests/` could not import it. `main()`
-  delegates router construction to `build_app(state: AppState) -> Router`, which tests reuse.
+- Tests live **in-crate** (`api/src/tests.rs`, `#[cfg(test)] mod tests;` in `lib.rs`).
+  The crate is a lib + thin binary (ADR-002): `src/main.rs` only wires env/pool/listener and
+  calls `build_app(state: AppState) -> Router` from `src/app.rs`, which tests reuse.
 - Requests are made in-process: `app.clone().oneshot(request)` (`tower::ServiceExt`), so no
   subprocess, no TCP port, no reqwest.
 - **DB isolation via `#[sqlx::test(migrations = "./migrations")]`**: each test function

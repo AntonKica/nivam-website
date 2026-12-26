@@ -1,7 +1,8 @@
 # Dependency map: `api/Cargo.toml`
 
 All dependencies of the `nivam-api` crate (edition 2021). No dev-dependencies; exact versions
-are pinned in `api/Cargo.lock`. Line references point to `api/src/main.rs`.
+are pinned in `api/Cargo.lock`. Line references point to the pre-split `api/src/main.rs`
+(see the SUPERSEDED banner in `responsibility-map.md`; module layout in ADR-002).
 
 ## Direct dependencies
 
