@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select pos_code, round_code, category_code, starts_on, ends_on, is_do from pos_round_category where pos_code = $1 and round_code = $2 and category_code = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pos_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "round_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "category_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "starts_on",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 4,
+        "name": "ends_on",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 5,
+        "name": "is_do",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "4b1361bf640b376b6fb9430d217d8121b5bb54d65f255e7cf6933b0047cf175a"
+}

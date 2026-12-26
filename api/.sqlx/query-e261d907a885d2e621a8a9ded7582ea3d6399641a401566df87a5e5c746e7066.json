@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select code, name, volume from pos where code = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "volume",
+        "type_info": "Int2"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e261d907a885d2e621a8a9ded7582ea3d6399641a401566df87a5e5c746e7066"
+}

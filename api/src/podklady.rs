@@ -34,27 +34,29 @@ pub async fn podklady(
     State(state): State<AppState>,
     Path((pos_code, pos_round, pos_category)): Path<(String, String, String)>,
 ) -> Result<Json<PodkladyResponse>, StatusCode> {
-    let pos = sqlx::query_as::<_, Pos>("select code, name, volume from pos where code = $1")
-        .bind(&pos_code)
+    let pos = sqlx::query_as!(
+        Pos,
+        "select code, name, volume from pos where code = $1",
+        &pos_code
+    )
+    .fetch_optional(&state.pool)
+    .await
+    .unwrap()
+    .ok_or(StatusCode::NOT_FOUND)?;
+    let round = sqlx::query!("select code, name from round where code = $1", &pos_round)
         .fetch_optional(&state.pool)
         .await
         .unwrap()
         .ok_or(StatusCode::NOT_FOUND)?;
-    let round =
-        sqlx::query_as::<_, (String, String)>("select code, name from round where code = $1")
-            .bind(&pos_round)
-            .fetch_optional(&state.pool)
-            .await
-            .unwrap()
-            .ok_or(StatusCode::NOT_FOUND)?;
-    let prc = sqlx::query_as::<_, Prc>(
+    let prc = sqlx::query_as!(
+        Prc,
         "select pos_code, round_code, category_code, starts_on, ends_on, is_do \
          from pos_round_category \
          where pos_code = $1 and round_code = $2 and category_code = $3",
+        &pos_code,
+        &pos_round,
+        &pos_category
     )
-    .bind(&pos_code)
-    .bind(&pos_round)
-    .bind(&pos_category)
     .fetch_optional(&state.pool)
     .await
     .unwrap();
@@ -70,7 +72,7 @@ pub async fn podklady(
     let title = format!("{} – {}. ročník", pos.name, pos.volume);
     Ok(Json(PodkladyResponse {
         title,
-        round_label: capitalize(&round.1),
+        round_label: capitalize(&round.name),
         category_code: pos_category,
         termin,
     }))

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select code, name from round where code = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "c227d242beb0fd8f7f11b1349ae6ebd0e27faee47fe66ff46d37e8cb864a1f0a"
+}
