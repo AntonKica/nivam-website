@@ -19,15 +19,15 @@ pub async fn prc_exists(
     round: &str,
     cat: &str,
 ) -> Result<bool, sqlx::Error> {
-    let n = sqlx::query_scalar::<_, i64>(
+    let n = sqlx::query_scalar!(
         "select count(*) from pos_round_category where pos_code = $1 and round_code = $2 and category_code = $3",
+        pos,
+        round,
+        cat
     )
-    .bind(pos)
-    .bind(round)
-    .bind(cat)
     .fetch_one(pool)
     .await?;
-    Ok(n > 0)
+    Ok(n.unwrap_or(0) > 0)
 }
 
 #[derive(Deserialize)]
@@ -117,16 +117,17 @@ pub async fn document_list(
     {
         return Err(StatusCode::NOT_FOUND);
     }
-    let rows = sqlx::query_as::<_, DocumentRowDb>(
+    let rows = sqlx::query_as!(
+        DocumentRowDb,
         "select pos_code, round_code, category_code, document_part, document_type, \
                document_ext, is_hungarian, original_name, updated_on \
          from round_document_submission \
          where pos_code = $1 and round_code = $2 and category_code = $3 \
          order by document_part, document_type, is_hungarian, document_ext",
+        &pos_code,
+        &pos_round,
+        &pos_category
     )
-    .bind(&pos_code)
-    .bind(&pos_round)
-    .bind(&pos_category)
     .fetch_all(&state.pool)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -169,19 +170,21 @@ pub async fn document_submit(
             "no pos_round_category entry".into(),
         ));
     }
-    let (abbrev, volume) =
-        sqlx::query_as::<_, (String, i16)>("select abbrev, volume from pos where code = $1")
-            .bind(&pos_code)
-            .fetch_optional(&state.pool)
-            .await
-            .map_err(db_err)?
-            .ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown pos".into()))?;
+    let pos_row = sqlx::query!("select abbrev, volume from pos where code = $1", &pos_code)
+        .fetch_optional(&state.pool)
+        .await
+        .map_err(db_err)?
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown pos".into()))?;
+    let abbrev = pos_row
+        .abbrev
+        .ok_or_else(|| err(StatusCode::INTERNAL_SERVER_ERROR, "null abbrev".into()))?;
+    let volume = pos_row.volume;
     // Filename-safe category code (may be '' e.g. for ijso/ZaSŠ).
-    let category_doc = sqlx::query_scalar::<_, String>(
+    let category_doc = sqlx::query_scalar!(
         "select category_code_document from pos_category where pos_code = $1 and category_code = $2",
+        &pos_code,
+        &pos_category
     )
-    .bind(&pos_code)
-    .bind(&pos_category)
     .fetch_optional(&state.pool)
     .await
     .map_err(db_err)?
@@ -276,20 +279,20 @@ pub async fn document_submit(
                 format!("duplicate in batch: {name}"),
             ));
         }
-        let res = sqlx::query(
+        let res = sqlx::query!(
             "insert into round_document_submission \
              (pos_code, round_code, category_code, document_part, document_type, document_ext, is_hungarian, original_name, updated_on) \
              values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+            &pos_code,
+            &pos_round,
+            &pos_category,
+            &part,
+            &m.document_type,
+            &m.document_ext,
+            m.is_hungarian,
+            &files[m.file_index].0,
+            now_ts
         )
-        .bind(&pos_code)
-        .bind(&pos_round)
-        .bind(&pos_category)
-        .bind(&part)
-        .bind(&m.document_type)
-        .bind(&m.document_ext)
-        .bind(m.is_hungarian)
-        .bind(&files[m.file_index].0)
-        .bind(now_ts)
         .execute(&mut *tx)
         .await;
         match res {
@@ -309,25 +312,25 @@ pub async fn document_submit(
             }
         }
     }
-    let res = sqlx::query(
+    let res = sqlx::query!(
         "update round_category_submission_info set updated_on = now() at time zone 'UTC' \
          where pos_code = $1 and round_code = $2 and category_code = $3",
+        &pos_code,
+        &pos_round,
+        &pos_category
     )
-    .bind(&pos_code)
-    .bind(&pos_round)
-    .bind(&pos_category)
     .execute(&mut *tx)
     .await
     .map_err(db_err)?;
     if res.rows_affected() == 0 {
-        sqlx::query(
+        sqlx::query!(
             "insert into round_category_submission_info \
              (pos_code, round_code, category_code, received_on, updated_on) \
              values ($1, $2, $3, (now() at time zone 'UTC')::date, now() at time zone 'UTC')",
+            &pos_code,
+            &pos_round,
+            &pos_category
         )
-        .bind(&pos_code)
-        .bind(&pos_round)
-        .bind(&pos_category)
         .execute(&mut *tx)
         .await
         .map_err(db_err)?;
@@ -377,31 +380,31 @@ pub async fn document_delete(
         .begin()
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let res = sqlx::query(
+    let res = sqlx::query!(
         "delete from round_document_submission \
          where pos_code = $1 and round_code = $2 and category_code = $3 \
            and document_part = $4 and document_type = $5 and document_ext = $6 and is_hungarian = $7",
+        &pos_code,
+        &pos_round,
+        &pos_category,
+        &payload.document_part,
+        &payload.document_type,
+        &payload.document_ext,
+        payload.is_hungarian
     )
-    .bind(&pos_code)
-    .bind(&pos_round)
-    .bind(&pos_category)
-    .bind(&payload.document_part)
-    .bind(&payload.document_type)
-    .bind(&payload.document_ext)
-    .bind(payload.is_hungarian)
     .execute(&mut *tx)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     if res.rows_affected() == 0 {
         return Err(StatusCode::NOT_FOUND);
     }
-    let res = sqlx::query(
+    let res = sqlx::query!(
         "update round_category_submission_info set updated_on = now() at time zone 'UTC' \
          where pos_code = $1 and round_code = $2 and category_code = $3",
+        &pos_code,
+        &pos_round,
+        &pos_category
     )
-    .bind(&pos_code)
-    .bind(&pos_round)
-    .bind(&pos_category)
     .execute(&mut *tx)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;

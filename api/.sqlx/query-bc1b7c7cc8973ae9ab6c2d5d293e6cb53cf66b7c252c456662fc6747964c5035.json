@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from round_document_submission where pos_code = $1 and round_code = $2 and category_code = $3 and document_part = $4 and document_type = $5 and document_ext = $6 and is_hungarian = $7",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bc1b7c7cc8973ae9ab6c2d5d293e6cb53cf66b7c252c456662fc6747964c5035"
+}

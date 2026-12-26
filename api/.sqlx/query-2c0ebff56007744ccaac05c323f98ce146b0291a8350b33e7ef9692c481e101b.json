@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update round_category_submission_info set updated_on = now() at time zone 'UTC' where pos_code = $1 and round_code = $2 and category_code = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2c0ebff56007744ccaac05c323f98ce146b0291a8350b33e7ef9692c481e101b"
+}

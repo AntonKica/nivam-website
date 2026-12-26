@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into round_category_submission_info (pos_code, round_code, category_code, received_on, updated_on) values ($1, $2, $3, (now() at time zone 'UTC')::date, now() at time zone 'UTC')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d8f5fd216b3d546eddf1f2226a7f5607f81ecea737f71fc9ace48a83db461d5a"
+}

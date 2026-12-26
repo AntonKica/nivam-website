@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select category_code_document from pos_category where pos_code = $1 and category_code = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "category_code_document",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "eebd480d4375965df7630c44931164580d6b3378029de8c6fce07565921a5ad6"
+}

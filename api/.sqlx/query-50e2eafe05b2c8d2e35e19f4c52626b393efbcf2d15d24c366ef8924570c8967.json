@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select abbrev, volume from pos where code = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "abbrev",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "volume",
+        "type_info": "Int2"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "50e2eafe05b2c8d2e35e19f4c52626b393efbcf2d15d24c366ef8924570c8967"
+}

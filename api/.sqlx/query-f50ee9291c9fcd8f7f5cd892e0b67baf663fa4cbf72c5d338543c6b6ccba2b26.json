@@ -1,0 +1,72 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select pos_code, round_code, category_code, document_part, document_type, document_ext, is_hungarian, original_name, updated_on from round_document_submission where pos_code = $1 and round_code = $2 and category_code = $3 order by document_part, document_type, is_hungarian, document_ext",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pos_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "round_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "category_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "document_part",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "document_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "document_ext",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "is_hungarian",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 7,
+        "name": "original_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "updated_on",
+        "type_info": "Timestamp"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f50ee9291c9fcd8f7f5cd892e0b67baf663fa4cbf72c5d338543c6b6ccba2b26"
+}
