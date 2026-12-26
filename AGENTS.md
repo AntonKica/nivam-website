@@ -128,6 +128,7 @@ API env vars (all optional, defaults in `api/src/main.rs` `main()`):
 | `docs/schema.md` | DB schema (from `api/migrations/`) |
 | `docs/NNN-feature/` | per-feature docs (behavior, endpoints, edge cases) |
 | `docs/adr/xxx-*.md` | architectural decision records (created when needed, mainly Phase 2) |
+| `docs/backlog.md` | recorded future considerations (ApiError, tracing, submit ordering, CORS, roles) |
 | `docs/setup-test-server.md` | one-time test server provisioning (Arch) |
 
 Living docs reference **module paths** (`api/src/auth.rs`), never line numbers.
