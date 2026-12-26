@@ -39,10 +39,11 @@ struct TimelineRow {
     responses((status = 200, description = "All pos_round_category rows with ISO dates; bucketing is done client-side", body = Vec<TimelineEntry>))
 )]
 pub async fn timeline(State(state): State<AppState>) -> Json<Vec<TimelineEntry>> {
-    let rows = sqlx::query_as::<_, TimelineRow>(
+    let rows = sqlx::query_as!(
+        TimelineRow,
         "select p.code as pos_code, p.human_code, r.code as round_code, r.name as round_label, \
                prc.category_code, prc.starts_on, prc.ends_on, prc.is_do, \
-               s.received_on, s.distributed_on \
+               s.received_on as \"received_on?\", s.distributed_on as \"distributed_on?\" \
          from pos_round_category prc \
          join pos p on p.code = prc.pos_code \
          join round r on r.code = prc.round_code \
@@ -50,7 +51,7 @@ pub async fn timeline(State(state): State<AppState>) -> Json<Vec<TimelineEntry>>
            on s.pos_code = prc.pos_code and s.round_code = prc.round_code and s.category_code = prc.category_code \
          order by prc.starts_on, p.volume desc, \
            case r.code when 'dk' then 0 when 'sk' then 1 when 'ok' then 2 when 'kk' then 3 when 'ck' then 4 else 5 end, \
-           prc.category_code",
+           prc.category_code"
     )
     .fetch_all(&state.pool)
     .await

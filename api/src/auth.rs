@@ -25,7 +25,7 @@ pub struct LoginResponse {
 const SESSION_COOKIE: &str = "nivam_session";
 const SESSION_TTL_SECS: i64 = 7 * 24 * 60 * 60;
 
-fn session_value(user_id: i64) -> String {
+fn session_value(user_id: i32) -> String {
     format!("{}:{}", user_id, Utc::now().timestamp() + SESSION_TTL_SECS)
 }
 
@@ -43,16 +43,17 @@ pub async fn login(
     jar: SignedCookieJar,
     Json(payload): Json<LoginRequest>,
 ) -> Result<(SignedCookieJar, Json<LoginResponse>), StatusCode> {
-    let row = sqlx::query_as::<_, (i64, String)>(
-        "select id::bigint, password_hash from app_user where username = $1",
+    let row = sqlx::query!(
+        "select id, password_hash from app_user where username = $1",
+        &payload.username
     )
-    .bind(&payload.username)
     .fetch_optional(&state.pool)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
     .ok_or(StatusCode::UNAUTHORIZED)?;
 
-    let parsed = PasswordHash::new(&row.1).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let parsed =
+        PasswordHash::new(&row.password_hash).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     if Argon2::default()
         .verify_password(payload.password_hash.as_bytes(), &parsed)
         .is_err()
@@ -60,15 +61,17 @@ pub async fn login(
         return Err(StatusCode::UNAUTHORIZED);
     }
 
-    sqlx::query("update app_user set last_logged_in = $1 where id = $2")
-        .bind(Utc::now().naive_utc())
-        .bind(row.0)
-        .execute(&state.pool)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    sqlx::query!(
+        "update app_user set last_logged_in = $1 where id = $2",
+        Utc::now().naive_utc(),
+        row.id
+    )
+    .execute(&state.pool)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let jar = jar.add(
-        Cookie::build((SESSION_COOKIE, session_value(row.0)))
+        Cookie::build((SESSION_COOKIE, session_value(row.id)))
             .path("/")
             .http_only(true)
             .same_site(SameSite::Lax)
@@ -93,7 +96,7 @@ pub async fn logout(jar: SignedCookieJar) -> SignedCookieJar {
 }
 
 pub struct AuthUser {
-    pub id: i64,
+    pub id: i32,
 }
 
 impl<S> FromRequestParts<S> for AuthUser
@@ -112,7 +115,7 @@ where
             .value()
             .split_once(':')
             .ok_or(StatusCode::UNAUTHORIZED)?;
-        let id: i64 = id.parse().map_err(|_| StatusCode::UNAUTHORIZED)?;
+        let id: i32 = id.parse().map_err(|_| StatusCode::UNAUTHORIZED)?;
         let exp: i64 = exp.parse().map_err(|_| StatusCode::UNAUTHORIZED)?;
         if exp < Utc::now().timestamp() {
             return Err(StatusCode::UNAUTHORIZED);
@@ -138,11 +141,12 @@ pub async fn me(
     State(state): State<AppState>,
     auth: AuthUser,
 ) -> Result<Json<MeResponse>, StatusCode> {
-    let (username,) = sqlx::query_as::<_, (String,)>("select username from app_user where id = $1")
-        .bind(auth.id)
+    let row = sqlx::query!("select username from app_user where id = $1", auth.id)
         .fetch_optional(&state.pool)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .ok_or(StatusCode::UNAUTHORIZED)?;
-    Ok(Json(MeResponse { username }))
+    Ok(Json(MeResponse {
+        username: row.username,
+    }))
 }

@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select 1::bigint",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "int8",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3bb03f77a7ec654ff8ef10ba24a52d25fe531ef906c34a23218190ecac198b40"
+}

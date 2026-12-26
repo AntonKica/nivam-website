@@ -47,7 +47,7 @@ pub struct HealthResponse {
     )
 )]
 pub async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse>, StatusCode> {
-    match sqlx::query_scalar::<_, i64>("select 1::bigint")
+    match sqlx::query_scalar!("select 1::bigint")
         .fetch_one(&state.pool)
         .await
     {

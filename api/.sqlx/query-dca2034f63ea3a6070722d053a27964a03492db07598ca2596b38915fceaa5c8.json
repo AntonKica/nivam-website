@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select p.code as pos_code, p.human_code, r.code as round_code, r.name as round_label, prc.category_code, prc.starts_on, prc.ends_on, prc.is_do, s.received_on as \"received_on?\", s.distributed_on as \"distributed_on?\" from pos_round_category prc join pos p on p.code = prc.pos_code join round r on r.code = prc.round_code left join round_category_submission_info s on s.pos_code = prc.pos_code and s.round_code = prc.round_code and s.category_code = prc.category_code order by prc.starts_on, p.volume desc, case r.code when 'dk' then 0 when 'sk' then 1 when 'ok' then 2 when 'kk' then 3 when 'ck' then 4 else 5 end, prc.category_code",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pos_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "human_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "round_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "round_label",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "category_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "starts_on",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 6,
+        "name": "ends_on",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 7,
+        "name": "is_do",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 8,
+        "name": "received_on?",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 9,
+        "name": "distributed_on?",
+        "type_info": "Date"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "dca2034f63ea3a6070722d053a27964a03492db07598ca2596b38915fceaa5c8"
+}
