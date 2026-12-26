@@ -40,3 +40,12 @@ api-watch:
 
 client:
 	cd client && npm run dev
+
+# One-time prereq for `make test-api`: #[sqlx::test] creates a fresh database per
+# test, so the DATABASE_URL user needs CREATEDB (run as the postgres superuser).
+db-create-test:
+	psql "postgres://postgres@localhost/postgres" -c "alter user nivam_website_user createdb"
+
+# Characterization tests: run with DATABASE_URL set; each test gets its own migrated DB.
+test-api:
+	cd api && DATABASE_URL=$(DATABASE_URL) cargo test

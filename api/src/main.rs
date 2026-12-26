@@ -1342,3 +1342,6 @@ async fn main() {
     println!("listening on http://{bind}/api/terminovnik");
     axum::serve(listener, app).await.unwrap();
 }
+
+#[cfg(test)]
+mod tests;
