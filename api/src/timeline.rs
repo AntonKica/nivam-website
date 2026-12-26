@@ -1,4 +1,4 @@
-use axum::{extract::State, response::Json};
+use axum::{extract::State, http::StatusCode, response::Json};
 use chrono::NaiveDate;
 use serde::Serialize;
 
@@ -36,9 +36,14 @@ struct TimelineRow {
 #[utoipa::path(
     get,
     path = "/api/timeline",
-    responses((status = 200, description = "All pos_round_category rows with ISO dates; bucketing is done client-side", body = Vec<TimelineEntry>))
+    responses(
+        (status = 200, description = "All pos_round_category rows with ISO dates; bucketing is done client-side", body = Vec<TimelineEntry>),
+        (status = 500, description = "Database error")
+    )
 )]
-pub async fn timeline(State(state): State<AppState>) -> Json<Vec<TimelineEntry>> {
+pub async fn timeline(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<TimelineEntry>>, StatusCode> {
     let rows = sqlx::query_as!(
         TimelineRow,
         "select p.code as pos_code, p.human_code, r.code as round_code, r.name as round_label, \
@@ -55,9 +60,9 @@ pub async fn timeline(State(state): State<AppState>) -> Json<Vec<TimelineEntry>>
     )
     .fetch_all(&state.pool)
     .await
-    .unwrap();
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let iso = |d: &NaiveDate| d.format("%Y-%m-%d").to_string();
-    Json(
+    Ok(Json(
         rows.into_iter()
             .map(|r| TimelineEntry {
                 pos_code: r.pos_code,
@@ -72,5 +77,5 @@ pub async fn timeline(State(state): State<AppState>) -> Json<Vec<TimelineEntry>>
                 distributed_on: r.distributed_on.as_ref().map(iso),
             })
             .collect(),
-    )
+    ))
 }

@@ -1,4 +1,4 @@
-use axum::{extract::State, response::Json};
+use axum::{extract::State, http::StatusCode, response::Json};
 use chrono::NaiveDate;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -82,15 +82,20 @@ fn cell_text(p: &Prc) -> String {
 #[utoipa::path(
     get,
     path = "/api/terminovnik",
-    responses((status = 200, description = "Calendar grid with unresolved enum codes", body = TerminovnikResponse))
+    responses(
+        (status = 200, description = "Calendar grid with unresolved enum codes", body = TerminovnikResponse),
+        (status = 500, description = "Database error")
+    )
 )]
-pub async fn terminovnik(State(state): State<AppState>) -> Json<TerminovnikResponse> {
+pub async fn terminovnik(
+    State(state): State<AppState>,
+) -> Result<Json<TerminovnikResponse>, StatusCode> {
     let pool = &state.pool;
 
     let pos_codes: Vec<String> = sqlx::query!("select code from pos order by volume desc")
         .fetch_all(pool)
         .await
-        .unwrap()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .into_iter()
         .map(|r| r.code)
         .collect();
@@ -102,7 +107,7 @@ pub async fn terminovnik(State(state): State<AppState>) -> Json<TerminovnikRespo
     )
     .fetch_all(pool)
     .await
-    .unwrap()
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
     .into_iter()
     .map(|r| RoundHead {
         label: capitalize(&r.name),
@@ -117,7 +122,7 @@ pub async fn terminovnik(State(state): State<AppState>) -> Json<TerminovnikRespo
     )
     .fetch_all(pool)
     .await
-    .unwrap();
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let submissions: HashMap<(String, String, String), (NaiveDate, Option<NaiveDate>)> =
         sqlx::query!(
@@ -126,7 +131,7 @@ pub async fn terminovnik(State(state): State<AppState>) -> Json<TerminovnikRespo
         )
         .fetch_all(pool)
         .await
-        .unwrap()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .into_iter()
         .map(|r| {
             (
@@ -193,5 +198,5 @@ pub async fn terminovnik(State(state): State<AppState>) -> Json<TerminovnikRespo
         });
     }
 
-    Json(TerminovnikResponse { groups })
+    Ok(Json(TerminovnikResponse { groups }))
 }

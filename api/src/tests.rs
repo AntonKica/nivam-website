@@ -435,6 +435,21 @@ async fn round_info_update_get_list(pool: PgPool) {
     assert_eq!(dk["starts_on"], "1.12.2026");
 }
 
+/// Read handlers map DB errors to 500 instead of panicking (Phase 2 fix).
+#[sqlx::test(migrations = "./migrations")]
+async fn read_handlers_db_error_500(pool: PgPool) {
+    seed(&pool).await;
+    let (app, _dir) = test_app(pool.clone());
+    sqlx::query!("drop table pos cascade")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for uri in ["/api/terminovnik", "/api/podklady/mo/dk/A", "/api/timeline"] {
+        let (status, _, _) = call(&app, get(uri)).await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{uri}");
+    }
+}
+
 #[sqlx::test(migrations = "./migrations")]
 async fn timeline(pool: PgPool) {
     seed(&pool).await;

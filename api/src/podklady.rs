@@ -27,7 +27,8 @@ pub struct PodkladyResponse {
     ),
     responses(
         (status = 200, description = "Submission status", body = PodkladyResponse),
-        (status = 404, description = "Unknown pos/round/category")
+        (status = 404, description = "Unknown pos/round/category"),
+        (status = 500, description = "Database error")
     )
 )]
 pub async fn podklady(
@@ -41,12 +42,12 @@ pub async fn podklady(
     )
     .fetch_optional(&state.pool)
     .await
-    .unwrap()
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
     .ok_or(StatusCode::NOT_FOUND)?;
     let round = sqlx::query!("select code, name from round where code = $1", &pos_round)
         .fetch_optional(&state.pool)
         .await
-        .unwrap()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .ok_or(StatusCode::NOT_FOUND)?;
     let prc = sqlx::query_as!(
         Prc,
@@ -59,7 +60,7 @@ pub async fn podklady(
     )
     .fetch_optional(&state.pool)
     .await
-    .unwrap();
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let termin = match &prc {
         Some(p) => match &p.ends_on {
