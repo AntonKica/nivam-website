@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select r.round_code, r.category_code, r.starts_on, r.ends_on, s.received_on as \"received_on?\", s.distributed_on as \"distributed_on?\", s.updated_on as \"updated_on?\" from pos_round_category r left join round_category_submission_info s on s.pos_code = r.pos_code and s.round_code = r.round_code and s.category_code = r.category_code where r.pos_code = $1 order by r.round_code, r.category_code",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "round_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "category_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "starts_on",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 3,
+        "name": "ends_on",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 4,
+        "name": "received_on?",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 5,
+        "name": "distributed_on?",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 6,
+        "name": "updated_on?",
+        "type_info": "Timestamp"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "929f2502c17bb4d79bacf49ec06285900ef957ef47882c11977e834ddd2e2512"
+}

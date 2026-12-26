@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into round_category_submission_info (pos_code, round_code, category_code, received_on, distributed_on, updated_on) values ($1, $2, $3, $4, $5, now() at time zone 'UTC') on conflict (pos_code, round_code, category_code) do update set received_on = excluded.received_on, distributed_on = excluded.distributed_on, updated_on = now() at time zone 'UTC' returning received_on, distributed_on, updated_on",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "received_on",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 1,
+        "name": "distributed_on",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 2,
+        "name": "updated_on",
+        "type_info": "Timestamp"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Date",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "31eb195a695316fd0c20dda21b527f629524c7f1a8d65f56a9e4d9e4f41b2c4c"
+}

@@ -3,7 +3,7 @@ use axum::{
     http::StatusCode,
     response::Json,
 };
-use chrono::{NaiveDate, NaiveDateTime};
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
 use crate::app::AppState;
@@ -57,13 +57,14 @@ pub async fn round_info_get(
     State(state): State<AppState>,
     Path((pos_category, round_code, category_code)): Path<(String, String, String)>,
 ) -> Result<Json<RoundInfoResponse>, StatusCode> {
-    let row = sqlx::query_as::<_, Submission>(
+    let row = sqlx::query_as!(
+        Submission,
         "select received_on, distributed_on, updated_on from round_category_submission_info \
          where pos_code = $1 and round_code = $2 and category_code = $3",
+        &pos_category,
+        &round_code,
+        &category_code
     )
-    .bind(&pos_category)
-    .bind(&round_code)
-    .bind(&category_code)
     .fetch_optional(&state.pool)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
@@ -98,19 +99,20 @@ pub async fn round_info_update(
     Path((pos_category, round_code, category_code)): Path<(String, String, String)>,
     Json(payload): Json<RoundInfoUpdate>,
 ) -> Result<Json<RoundInfoResponse>, StatusCode> {
-    let row = sqlx::query_as::<_, Submission>(
+    let row = sqlx::query_as!(
+        Submission,
         "insert into round_category_submission_info \
          (pos_code, round_code, category_code, received_on, distributed_on, updated_on) \
          values ($1, $2, $3, $4, $5, now() at time zone 'UTC') \
          on conflict (pos_code, round_code, category_code) do update \
          set received_on = excluded.received_on, distributed_on = excluded.distributed_on, updated_on = now() at time zone 'UTC' \
          returning received_on, distributed_on, updated_on",
+        &pos_category,
+        &round_code,
+        &category_code,
+        payload.received_on,
+        payload.distributed_on
     )
-    .bind(&pos_category)
-    .bind(&round_code)
-    .bind(&category_code)
-    .bind(payload.received_on)
-    .bind(payload.distributed_on)
     .fetch_one(&state.pool)
     .await
     .map_err(|e| {
@@ -139,40 +141,30 @@ pub async fn round_info_list(
     State(state): State<AppState>,
     Path(pos_category): Path<String>,
 ) -> Result<Json<Vec<RoundInfoRow>>, StatusCode> {
-    let rows = sqlx::query_as::<_, (String, String, NaiveDate, Option<NaiveDate>, Option<NaiveDate>, Option<NaiveDate>, Option<NaiveDateTime>)>(
+    let rows = sqlx::query!(
         "select r.round_code, r.category_code, r.starts_on, r.ends_on, \
-                s.received_on, s.distributed_on, s.updated_on \
+                s.received_on as \"received_on?\", s.distributed_on as \"distributed_on?\", s.updated_on as \"updated_on?\" \
          from pos_round_category r \
          left join round_category_submission_info s \
            on s.pos_code = r.pos_code and s.round_code = r.round_code and s.category_code = r.category_code \
          where r.pos_code = $1 \
          order by r.round_code, r.category_code",
+        &pos_category
     )
-    .bind(&pos_category)
     .fetch_all(&state.pool)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(Json(
         rows.into_iter()
-            .map(
-                |(
-                    round_code,
-                    category_code,
-                    starts_on,
-                    ends_on,
-                    received_on,
-                    distributed_on,
-                    updated_on,
-                )| RoundInfoRow {
-                    round_code,
-                    category_code,
-                    starts_on: fmt_date(&starts_on),
-                    ends_on: ends_on.map(|d| fmt_date(&d)),
-                    received_on: received_on.map(|d| fmt_date(&d)),
-                    distributed_on: distributed_on.map(|d| fmt_date(&d)),
-                    updated_on: updated_on.map(|t| fmt_ts(&t)),
-                },
-            )
+            .map(|r| RoundInfoRow {
+                round_code: r.round_code,
+                category_code: r.category_code,
+                starts_on: fmt_date(&r.starts_on),
+                ends_on: r.ends_on.map(|d| fmt_date(&d)),
+                received_on: r.received_on.map(|d| fmt_date(&d)),
+                distributed_on: r.distributed_on.map(|d| fmt_date(&d)),
+                updated_on: r.updated_on.map(|t| fmt_ts(&t)),
+            })
             .collect(),
     ))
 }

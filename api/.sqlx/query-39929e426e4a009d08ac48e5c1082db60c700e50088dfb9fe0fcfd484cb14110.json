@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select received_on, distributed_on, updated_on from round_category_submission_info where pos_code = $1 and round_code = $2 and category_code = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "received_on",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 1,
+        "name": "distributed_on",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 2,
+        "name": "updated_on",
+        "type_info": "Timestamp"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "39929e426e4a009d08ac48e5c1082db60c700e50088dfb9fe0fcfd484cb14110"
+}
