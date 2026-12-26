@@ -38,8 +38,10 @@ document submissions, timelines.
 - `cargo clippy --all-targets -- -D warnings` must pass — required for all new/changed code.
 - No `.unwrap()` in HTTP handlers (Phase 2 removes the existing ones); map errors to `StatusCode`.
 - Every route carries `#[utoipa::path]` and is registered in `ApiDoc`.
-- SQL: runtime-checked `query`/`query_as` only (no sqlx macros — see ADR when written).
-  Dynamic table names must be whitelisted.
+- SQL: use compile-time-checked `sqlx::query!` / `query_as!` macros whenever possible.
+  Runtime `sqlx::query` only for whitelisted dynamic table names (`enum_lookup`, `code_exists`).
+  Builds need the sqlx `macros` feature plus either `DATABASE_URL` at compile time or a
+  committed `.sqlx/` offline cache (`cargo sqlx prepare`; see ADR-001).
 
 ### Client (`client/`)
 
