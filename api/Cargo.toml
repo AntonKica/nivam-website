@@ -8,7 +8,7 @@ axum = { version = "0.8", features = ["multipart"] }
 axum-extra = { version = "0.10", features = ["cookie", "cookie-signed"] }
 argon2 = "0.5"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs"] }
-sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "chrono"] }
+sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "chrono", "macros"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4", features = ["unstable-locales", "serde"] }
@@ -17,10 +17,9 @@ tower-http = { version = "0.6", features = ["cors"] }
 utoipa = { version = "5", features = ["axum_extras"] }
 utoipa-swagger-ui = { version = "9", features = ["axum"] }
 
-# dev-only: the `macros`/`migrate` features enable `#[sqlx::test]` and `sqlx::migrate!`.
-# They are not compiled into release builds (dev-dependencies are excluded), so the
-# shipped binary keeps using runtime-checked queries only.
+# dev-only: the `migrate` feature enables `#[sqlx::test(migrations = ...)]`.
+# `macros` is a main dependency (ADR-001: compile-time-checked query! macros).
 [dev-dependencies]
-sqlx = { version = "0.8", features = ["macros", "migrate", "runtime-tokio", "postgres", "chrono"] }
+sqlx = { version = "0.8", features = ["migrate"] }
 tower = { version = "0.5", features = ["util"] }
 tempfile = "3"

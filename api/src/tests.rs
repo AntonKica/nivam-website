@@ -18,37 +18,38 @@ const TEST_PASSWORD: &str = "secret";
 /// Fixed fixture set: one pos (mo/76), two rounds, one category, two prc rows
 /// (one deadline round with an end date), one submission-info row, one app user.
 async fn seed(pool: &PgPool) {
-    sqlx::query("insert into round (code, human_code, name) values ('dk','DK','domáce kolo'), ('sk','SK','školské kolo')")
+    // ADR-001: compile-time-checked macros (offline cache in api/.sqlx).
+    sqlx::query!("insert into round (code, human_code, name) values ('dk','DK','domáce kolo'), ('sk','SK','školské kolo')")
         .execute(pool)
         .await
         .unwrap();
-    sqlx::query("insert into competition_document_part (code, name) values ('','žiadna časť'), ('tr','teória')")
+    sqlx::query!("insert into competition_document_part (code, name) values ('','žiadna časť'), ('tr','teória')")
         .execute(pool)
         .await
         .unwrap();
-    sqlx::query("insert into competition_document_type (code, name) values ('ul','úlohy'), ('ri','riešenia')")
+    sqlx::query!("insert into competition_document_type (code, name) values ('ul','úlohy'), ('ri','riešenia')")
         .execute(pool)
         .await
         .unwrap();
-    sqlx::query("insert into pos (code, human_code, name, abbrev, volume, activity_code) values ('mo','MO','Matematická olympiáda','M',76,null)")
+    sqlx::query!("insert into pos (code, human_code, name, abbrev, volume, activity_code) values ('mo','MO','Matematická olympiáda','M',76,null)")
         .execute(pool)
         .await
         .unwrap();
-    sqlx::query("insert into pos_category (pos_code, category_code, category_code_document) values ('mo','A','A')")
+    sqlx::query!("insert into pos_category (pos_code, category_code, category_code_document) values ('mo','A','A')")
         .execute(pool)
         .await
         .unwrap();
-    sqlx::query(
+    sqlx::query!(
         "insert into pos_round_category (pos_code, round_code, category_code, starts_on, ends_on, is_do, has_mtz) values \
-         ('mo','dk','A','2026-12-01',null,false,false), \
-         ('mo','sk','A','2026-12-08','2026-12-09',true,false)",
+         ('mo','dk','A','2026-12-01'::date,null,false,false), \
+         ('mo','sk','A','2026-12-08'::date,'2026-12-09'::date,true,false)"
     )
     .execute(pool)
     .await
     .unwrap();
-    sqlx::query(
+    sqlx::query!(
         "insert into round_category_submission_info (pos_code, round_code, category_code, received_on, updated_on, distributed_on) values \
-         ('mo','dk','A','2026-11-20','2026-11-20 10:30:00',null)",
+         ('mo','dk','A','2026-11-20'::date,'2026-11-20 10:30:00'::timestamp,null)"
     )
     .execute(pool)
     .await
@@ -58,11 +59,13 @@ async fn seed(pool: &PgPool) {
         .hash_password(TEST_PASSWORD.as_bytes(), &salt)
         .unwrap()
         .to_string();
-    sqlx::query("insert into app_user (username, password_hash) values ('admin', $1)")
-        .bind(hash)
-        .execute(pool)
-        .await
-        .unwrap();
+    sqlx::query!(
+        "insert into app_user (username, password_hash) values ('admin', $1)",
+        hash
+    )
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 /// Build the real router in-process with an isolated DOCUMENT_DIR and a test cookie key.
