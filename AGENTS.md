@@ -54,6 +54,15 @@ document submissions, timelines.
   tooling/style/env → this `AGENTS.md`.
 - Verify the change against these files before committing; add/remove/update as needed.
 
+### Dependency documentation
+
+- Prefer reading dependency sources directly under
+  ~/.cargo/registry/src/ matching the version in Cargo.lock.
+- Use cargo doc --no-deps for own-crate docs only; do not run
+  plain cargo doc (slow, rebuilds all dependencies).
+- Use https://docs.rs/<crate>/<version>/ only for crates not
+  present locally, with the version pinned to Cargo.lock.
+
 ## 4. Tooling & commands
 
 ```bash
