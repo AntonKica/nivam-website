@@ -1,16 +1,22 @@
-//! Characterization tests (bootstrap Phase 1): guard the CURRENT behavior of
-//! `main.rs` before the Phase 2 refactor. Each test gets a fresh, migrated database
-//! via `#[sqlx::test]` (requires DATABASE_URL at test time and a CREATEDB user).
-//! Fixtures are seeded programmatically — CSV seeds are NOT a test fixture source.
+//! Characterization tests (bootstrap Phase 1): guard the CURRENT behavior of the
+//! API before/after the Phase 2 module split (ADR-002). Each test gets a fresh,
+//! migrated database via `#[sqlx::test]` (requires DATABASE_URL at test time and
+//! a CREATEDB user). Fixtures are seeded programmatically — CSV seeds are NOT a
+//! test fixture source.
 
-use super::*;
+use crate::app::{build_app, AppState};
+use crate::util::{document_name, fmt_date, school_year_yy};
 use argon2::{
     password_hash::{rand_core::OsRng, PasswordHasher, SaltString},
     Argon2,
 };
 use axum::body::{to_bytes, Body};
 use axum::http::{HeaderMap, Request, StatusCode};
+use axum::Router;
+use axum_extra::extract::cookie::Key;
+use chrono::Utc;
 use serde_json::{json, Value};
+use sqlx::postgres::PgPool;
 use tower::ServiceExt;
 
 const TEST_PASSWORD: &str = "secret";
