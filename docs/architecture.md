@@ -103,8 +103,22 @@ Provisioning details: `docs/setup-test-server.md`.
 - **Error handling**: read handlers currently `unwrap()` DB errors (panic); write handlers map to
   `StatusCode`. Phase 2 should unify — see `docs/001-api-main/responsibility-map.md`.
 
-## 8. Feature docs
+## 8. Testing
+
+- Characterization tests live in `api/src/tests.rs` (in-crate, so they can drive `build_app`
+  in-process via `tower::ServiceExt::oneshot` — no subprocess needed).
+- DB isolation: `#[sqlx::test(migrations = "./migrations")]` gives each test a fresh,
+  migrated database (requires `DATABASE_URL` at test time and a CREATEDB user —
+  `make db-create-test`). Fixtures are seeded programmatically in Rust; CSV seeds are not
+  used as test fixtures.
+- Run: `make test-api` (or `cd api && DATABASE_URL=... cargo test`).
+- dev-dependencies (`sqlx` with `macros`+`migrate`, `tower/util`, `tempfile`) are excluded
+  from release builds, so the shipped binary keeps runtime-checked SQL only.
+- Details: `docs/002-api-tests/test-harness.md`.
+
+## 9. Feature docs
 
 - `docs/001-api-main/` — current state of the monolithic `api/src/main.rs` (responsibility map,
   dependency map). After the Phase-2 split these are superseded by per-module feature docs
   (`docs/NNN-feature/`).
+- `docs/002-api-tests/` — test harness.
