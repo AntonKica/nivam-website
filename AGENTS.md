@@ -10,7 +10,7 @@ document submissions, timelines.
 | Component | Tech | Notes |
 |---|---|---|
 | `api/` | Rust, axum 0.8, sqlx (Postgres), utoipa | single binary; runtime-checked SQL; see `docs/001-api-main/` |
-| `client/` | vite + alpinejs + htmx, static HTML pages | no build-time framework; `client/dist` is the nginx web root |
+| `client/` | Angular 22 app (`src/`) + legacy vite+alpinejs (`legacy/`) | `client/dist` (legacy build) is the nginx web root until cutover; Angular builds to `client/dist-ng` |
 | `api/migrations/` | SQL (sqlx-cli) | schema source of truth; see `docs/schema.md` |
 | `enums/` | CSV seed files | loaded by `make db-seed` |
 | `data/` | `DOCUMENT_DIR` | uploaded competition documents (backed up separately from DB) |
@@ -22,7 +22,7 @@ document submissions, timelines.
 ├── AGENTS.md            this file
 ├── Makefile             db-*, api, client targets
 ├── api/                 Rust API (src/main.rs thin binary + src/lib.rs modules, migrations/, Cargo.toml — ADR-002)
-├── client/              static site (vite, alpine, htmx)
+├── client/              Angular app (src/) + legacy Alpine site (legacy/, vite); dist = nginx web root
 ├── data/                uploaded documents (DOCUMENT_DIR)
 ├── docs/                architecture.md, schema.md, NNN-feature/, adr/, setup-test-server.md
 ├── deploy/              deploy-test.sh
@@ -45,11 +45,19 @@ document submissions, timelines.
 
 ### Client (`client/`)
 
-- Plain HTML + alpinejs + htmx. **No formatter/linter is configured — do not add one**
-  without an ADR. Keep markup/JS hand-consistent with existing pages.
+- `client/` is an **Angular 22 workspace** (standalone components, zoneless; `src/`,
+  `angular.json`). The previous vite + alpinejs + htmx app is transitional and lives in
+  `client/legacy/` until every page is ported; it still builds to `client/dist` (the
+  nginx web root), so deploy is unchanged until cutover. Angular builds separately:
+  `npm run build:ng` → `client/dist-ng`.
+- Prettier is configured for the Angular code only: `.prettierrc` + `format` /
+  `format:check` scripts scoped to `src/` and `test/` (`legacy/` excluded) — user
+  decision 2026-12-26; this overrides the earlier "no formatter without ADR" rule for
+  those paths only.
 - Pure DOM-free logic (filename regex/parsing, validation, name generation, date
-  formatting, timeline bucketing) lives in `client/src/pure.js`, imported by `main.js`.
-  It is covered by vitest characterization tests in `client/test/` (`npm test`).
+  formatting, timeline bucketing) is being ported from `legacy/src/pure.js` to
+  `client/src/app/core/pure.ts`; vitest covers both (`npm test`: `test/` for the
+  legacy app, `src/**/*.spec.ts` for Angular).
 
 ### Docs stay in sync
 
@@ -93,8 +101,13 @@ make test-api                   # characterization tests; each test gets a fresh
 # run
 make api                        # cargo run, DATABASE_URL + DOCUMENT_DIR set
 make api-watch                  # cargo watch -x run
-make client                     # vite dev server
-cd client && npm test           # vitest characterization tests for client/src/pure.js
+make client                     # legacy vite dev server (Alpine app in client/legacy)
+cd client
+npm start                       # ng serve (Angular app)
+npm run build:ng                # Angular build -> client/dist-ng
+npm run build                   # legacy vite build -> client/dist (deploy path until cutover)
+npm test                        # vitest: test/ (legacy) + src/**/*.spec.ts (Angular)
+npm run format:check            # prettier check (src/ and test/ only)
 ```
 
 API env vars (all optional, defaults in `api/src/main.rs` `main()`):

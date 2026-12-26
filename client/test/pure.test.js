@@ -2,12 +2,25 @@
 // main.js, to be ported into the Angular client. Fixtures mirror enums/*.csv.
 import { describe, it, expect } from 'vitest';
 import {
-  buildFilenameRx, parseFilename, extOf,
-  categoryOfParsed, docCodeOf,
-  entryKey, submittedKey, existingKeys, duplicateKeys,
-  validateEntry, nameFromAttrs, yyOf, toIso, fmtD, dateText, statusText,
-  bucketView, submittedGroups,
-} from '../src/pure.js';
+  buildFilenameRx,
+  parseFilename,
+  extOf,
+  categoryOfParsed,
+  docCodeOf,
+  entryKey,
+  submittedKey,
+  existingKeys,
+  duplicateKeys,
+  validateEntry,
+  nameFromAttrs,
+  yyOf,
+  toIso,
+  fmtD,
+  dateText,
+  statusText,
+  bucketView,
+  submittedGroups,
+} from '../legacy/src/pure.js';
 
 const POSES = [
   { code: 'fo', abbrev: 'F', volume: 68 },
@@ -16,13 +29,25 @@ const POSES = [
   { code: 'ijso', abbrev: 'IJ', volume: 24 },
   { code: 'mo', abbrev: 'M', volume: 76 },
 ];
-const ROUNDS = ['dk', 'sk', 'ok', 'kk', 'ck'].map(code => ({ code }));
-const PARTS = ['pr', 'ex', 'te', 'us'].map(code => ({ code }));
-const TYPES = ['ul', 'ri', 'pok', 'oh'].map(code => ({ code }));
-const CHO_CATS = ['A', 'B', 'C', 'D', 'EF'].map(c => ({ pos_code: 'cho', category_code: c, category_code_document: c }));
+const ROUNDS = ['dk', 'sk', 'ok', 'kk', 'ck'].map((code) => ({ code }));
+const PARTS = ['pr', 'ex', 'te', 'us'].map((code) => ({ code }));
+const TYPES = ['ul', 'ri', 'pok', 'oh'].map((code) => ({ code }));
+const CHO_CATS = ['A', 'B', 'C', 'D', 'EF'].map((c) => ({
+  pos_code: 'cho',
+  category_code: c,
+  category_code_document: c,
+}));
 const IJSO_CATS = [{ pos_code: 'ijso', category_code: 'ZaSŠ', category_code_document: '' }];
-const MO_CATS = ['A', 'B', 'C', 'Z5', 'Z6', 'Z7', 'Z8', 'Z9'].map(c => ({ pos_code: 'mo', category_code: c, category_code_document: c }));
-const OFJ_CATS = ['1A', '2C'].map(c => ({ pos_code: 'ofj', category_code: c, category_code_document: c }));
+const MO_CATS = ['A', 'B', 'C', 'Z5', 'Z6', 'Z7', 'Z8', 'Z9'].map((c) => ({
+  pos_code: 'mo',
+  category_code: c,
+  category_code_document: c,
+}));
+const OFJ_CATS = ['1A', '2C'].map((c) => ({
+  pos_code: 'ofj',
+  category_code: c,
+  category_code_document: c,
+}));
 
 const choRx = buildFilenameRx(POSES, ROUNDS, PARTS, TYPES, CHO_CATS);
 
@@ -30,7 +55,11 @@ describe('buildFilenameRx / parseFilename', () => {
   it('parses a full filename into groups', () => {
     const p = parseFilename(choRx, 'CH63kkAul27.pdf');
     expect(p).toMatchObject({
-      part: '', type: 'ul', is_hungarian: false, ext: 'pdf', category_code_document: 'A',
+      part: '',
+      type: 'ul',
+      is_hungarian: false,
+      ext: 'pdf',
+      category_code_document: 'A',
     });
     expect(p.raw.abbrev).toBe('CH');
     expect(p.raw.volume).toBe('63');
@@ -41,7 +70,11 @@ describe('buildFilenameRx / parseFilename', () => {
   it('parses part and the hungarian "m" suffix', () => {
     const p = parseFilename(choRx, 'CH63kkEFprul27m.pdf');
     expect(p).toMatchObject({
-      part: 'pr', type: 'ul', is_hungarian: true, ext: 'pdf', category_code_document: 'EF',
+      part: 'pr',
+      type: 'ul',
+      is_hungarian: true,
+      ext: 'pdf',
+      category_code_document: 'EF',
     });
   });
 
@@ -118,18 +151,26 @@ describe('keys', () => {
     expect(entryKey({ category: 'A', ...attrs }, true)).toBe('A|pr|ul|false|pdf');
   });
   it('submittedKey mirrors entryKey over document_* fields', () => {
-    const s = { document_part: 'pr', document_type: 'ul', is_hungarian: false, document_ext: 'pdf' };
+    const s = {
+      document_part: 'pr',
+      document_type: 'ul',
+      is_hungarian: false,
+      document_ext: 'pdf',
+    };
     expect(submittedKey(s, false)).toBe('pr|ul|false|pdf');
     expect(submittedKey({ category_code: 'A', ...s }, true)).toBe('A|pr|ul|false|pdf');
   });
   it('duplicateKeys finds repeated combinations in the batch', () => {
-    const e = a => ({ attrs: a });
+    const e = (a) => ({ attrs: a });
     const dup = duplicateKeys([e(attrs), e({ ...attrs }), e({ ...attrs, type: 'ri' })], false);
     expect(dup.has('pr|ul|false|pdf')).toBe(true);
     expect(dup.has('pr|ri|false|pdf')).toBe(false);
   });
   it('existingKeys builds a set from submitted rows', () => {
-    const k = existingKeys([{ document_part: '', document_type: 'ul', is_hungarian: false, document_ext: 'pdf' }], false);
+    const k = existingKeys(
+      [{ document_part: '', document_type: 'ul', is_hungarian: false, document_ext: 'pdf' }],
+      false,
+    );
     expect(k.has('|ul|false|pdf')).toBe(true);
     expect(k.has('|ri|false|pdf')).toBe(false);
   });
@@ -145,7 +186,12 @@ const mkEntry = ({ attrs = {}, parsed = mkParsed(), size = 1 } = {}) => ({
   parsed,
   file: { size },
 });
-const docCtx = { posInfo: { abbrev: 'CH', volume: 63 }, round: 'kk', yy: '27', expectedDocCode: () => 'A' };
+const docCtx = {
+  posInfo: { abbrev: 'CH', volume: 63 },
+  round: 'kk',
+  yy: '27',
+  expectedDocCode: () => 'A',
+};
 
 describe('validateEntry (documents mode, withCategory=false)', () => {
   it('accepts a matching entry', () => {
@@ -162,7 +208,9 @@ describe('validateEntry (documents mode, withCategory=false)', () => {
     const e = mkEntry({ parsed: mkParsed({ abbrev: 'B', volume: '61', round: 'sk', yy: '26' }) });
     e.parsed.category_code_document = 'B';
     const v = validateEntry(docCtx, e, [e], [], false);
-    expect(v.warnings).toEqual(['názov nesúhlasí s kontextom stránky (skratka, ročník, kolo, kategória, šk. rok)']);
+    expect(v.warnings).toEqual([
+      'názov nesúhlasí s kontextom stránky (skratka, ročník, kolo, kategória, šk. rok)',
+    ]);
   });
   it('errors when total size exceeds 100 MB (boundary: exactly 100 MB is ok)', () => {
     const MB = 1024 * 1024;
@@ -183,12 +231,18 @@ describe('validateEntry (documents mode, withCategory=false)', () => {
     const e1 = mkEntry();
     const e2 = mkEntry();
     const v = validateEntry(docCtx, e1, [e1, e2], [], false);
-    expect(v.errors).toContain('duplicita: rovnaká kombinácia časť/typ/maďarský/prípona je už v zozname');
+    expect(v.errors).toContain(
+      'duplicita: rovnaká kombinácia časť/typ/maďarský/prípona je už v zozname',
+    );
   });
   it('errors when already submitted', () => {
     const e = mkEntry();
-    const submitted = [{ document_part: '', document_type: 'ul', is_hungarian: false, document_ext: 'pdf' }];
-    expect(validateEntry(docCtx, e, [e], submitted, false).errors).toContain('dokument už bol odovzdaný');
+    const submitted = [
+      { document_part: '', document_type: 'ul', is_hungarian: false, document_ext: 'pdf' },
+    ];
+    expect(validateEntry(docCtx, e, [e], submitted, false).errors).toContain(
+      'dokument už bol odovzdaný',
+    );
   });
 });
 
@@ -198,8 +252,8 @@ describe('validateEntry (documents_round mode, withCategory=true)', () => {
     round: 'kk',
     yy: '27',
     expectedDocCode: (attrs, parsed) => {
-      const sel = CHO_CATS.find(c => c.category_code === attrs.category);
-      return sel ? (sel.category_code_document || '') : parsed.category_code_document;
+      const sel = CHO_CATS.find((c) => c.category_code === attrs.category);
+      return sel ? sel.category_code_document || '' : parsed.category_code_document;
     },
   };
   it('errors when category is missing', () => {
@@ -215,11 +269,21 @@ describe('validateEntry (documents_round mode, withCategory=true)', () => {
     const e1 = mkEntry({ attrs: { category: 'A' } });
     const e2 = mkEntry({ attrs: { category: 'A' } });
     const v = validateEntry(roundCtx, e1, [e1, e2], [], true);
-    expect(v.errors).toContain('duplicita: rovnaká kombinácia kategória/časť/typ/maďarský/prípona je už v zozname');
+    expect(v.errors).toContain(
+      'duplicita: rovnaká kombinácia kategória/časť/typ/maďarský/prípona je už v zozname',
+    );
   });
   it('same key in a different category is not a duplicate / not existing', () => {
     const e = mkEntry({ attrs: { category: 'B' } });
-    const submitted = [{ category_code: 'A', document_part: '', document_type: 'ul', is_hungarian: false, document_ext: 'pdf' }];
+    const submitted = [
+      {
+        category_code: 'A',
+        document_part: '',
+        document_type: 'ul',
+        is_hungarian: false,
+        document_ext: 'pdf',
+      },
+    ];
     expect(validateEntry(roundCtx, e, [e], submitted, true).errors).toEqual([]);
   });
 });
@@ -227,35 +291,59 @@ describe('validateEntry (documents_round mode, withCategory=true)', () => {
 describe('nameFromAttrs', () => {
   const base = { posInfo: { abbrev: 'CH', volume: 63 }, round: 'kk', yy: '27' };
   it('builds the document name (documents mode)', () => {
-    expect(nameFromAttrs({ ...base, categoryDocCode: 'A' }, { part: '', type: 'ul', is_hungarian: false, ext: 'pdf' }, false))
-      .toBe('CH63kkAul27.pdf');
-    expect(nameFromAttrs({ ...base, categoryDocCode: 'A' }, { part: 'pr', type: 'ul', is_hungarian: true, ext: 'docx' }, false))
-      .toBe('CH63kkAprul27m.docx');
+    expect(
+      nameFromAttrs(
+        { ...base, categoryDocCode: 'A' },
+        { part: '', type: 'ul', is_hungarian: false, ext: 'pdf' },
+        false,
+      ),
+    ).toBe('CH63kkAul27.pdf');
+    expect(
+      nameFromAttrs(
+        { ...base, categoryDocCode: 'A' },
+        { part: 'pr', type: 'ul', is_hungarian: true, ext: 'docx' },
+        false,
+      ),
+    ).toBe('CH63kkAprul27m.docx');
   });
   it('builds the document name (round mode uses docCodeOf(category))', () => {
-    expect(nameFromAttrs({ ...base, categoryDocs: CHO_CATS }, { category: 'EF', part: '', type: 'ul', is_hungarian: false, ext: 'pdf' }, true))
-      .toBe('CH63kkEFul27.pdf');
+    expect(
+      nameFromAttrs(
+        { ...base, categoryDocs: CHO_CATS },
+        { category: 'EF', part: '', type: 'ul', is_hungarian: false, ext: 'pdf' },
+        true,
+      ),
+    ).toBe('CH63kkEFul27.pdf');
   });
   it('tolerates missing posInfo', () => {
-    expect(nameFromAttrs({ posInfo: null, round: 'kk', yy: '27', categoryDocCode: 'A' }, { part: '', type: 'ul', is_hungarian: false, ext: 'pdf' }, false))
-      .toBe('kkAul27.pdf');
+    expect(
+      nameFromAttrs(
+        { posInfo: null, round: 'kk', yy: '27', categoryDocCode: 'A' },
+        { part: '', type: 'ul', is_hungarian: false, ext: 'pdf' },
+        false,
+      ),
+    ).toBe('kkAul27.pdf');
   });
   it('round-trips through parseFilename', () => {
     const p = parseFilename(choRx, 'CH63kkEFprul27m.pdf');
     const attrs = { part: p.part, type: p.type, is_hungarian: p.is_hungarian, ext: p.ext };
-    expect(nameFromAttrs({ ...base, categoryDocCode: 'EF' }, attrs, false)).toBe('CH63kkEFprul27m.pdf');
-    expect(nameFromAttrs({ ...base, categoryDocs: CHO_CATS }, { category: 'EF', ...attrs }, true)).toBe('CH63kkEFprul27m.pdf');
+    expect(nameFromAttrs({ ...base, categoryDocCode: 'EF' }, attrs, false)).toBe(
+      'CH63kkEFprul27m.pdf',
+    );
+    expect(
+      nameFromAttrs({ ...base, categoryDocs: CHO_CATS }, { category: 'EF', ...attrs }, true),
+    ).toBe('CH63kkEFprul27m.pdf');
   });
 });
 
 describe('yyOf (school year, Sep–Dec rolls over)', () => {
   it('maps months to the school-year ending year', () => {
-    expect(yyOf(new Date(2026, 4, 10))).toBe('26');  // May 2026 -> 2026
-    expect(yyOf(new Date(2026, 7, 31))).toBe('26');  // Aug 2026 -> 2026
-    expect(yyOf(new Date(2026, 8, 1))).toBe('27');   // Sep 2026 -> 2027
+    expect(yyOf(new Date(2026, 4, 10))).toBe('26'); // May 2026 -> 2026
+    expect(yyOf(new Date(2026, 7, 31))).toBe('26'); // Aug 2026 -> 2026
+    expect(yyOf(new Date(2026, 8, 1))).toBe('27'); // Sep 2026 -> 2027
     expect(yyOf(new Date(2026, 11, 31))).toBe('27'); // Dec 2026 -> 2027
-    expect(yyOf(new Date(2027, 0, 15))).toBe('27');  // Jan 2027 -> 2027
-    expect(yyOf(new Date(2027, 8, 1))).toBe('28');  // Sep 2027 -> 2028
+    expect(yyOf(new Date(2027, 0, 15))).toBe('27'); // Jan 2027 -> 2027
+    expect(yyOf(new Date(2027, 8, 1))).toBe('28'); // Sep 2027 -> 2028
   });
 });
 
@@ -273,8 +361,12 @@ describe('toIso / fmtD', () => {
 describe('dateText / statusText (timeline)', () => {
   it('formats the four cell_text shapes', () => {
     expect(dateText({ starts_on: '2026-12-20', ends_on: null, is_do: true })).toBe('do 20.12.2026');
-    expect(dateText({ starts_on: '2026-12-14', ends_on: '2026-12-17', is_do: true })).toBe('do 14.12.2026/17.12.2026');
-    expect(dateText({ starts_on: '2026-03-14', ends_on: '2026-03-17', is_do: false })).toBe('14.3.2026–17.3.2026');
+    expect(dateText({ starts_on: '2026-12-14', ends_on: '2026-12-17', is_do: true })).toBe(
+      'do 14.12.2026/17.12.2026',
+    );
+    expect(dateText({ starts_on: '2026-03-14', ends_on: '2026-03-17', is_do: false })).toBe(
+      '14.3.2026–17.3.2026',
+    );
     expect(dateText({ starts_on: '2026-12-08', ends_on: null, is_do: false })).toBe('8.12.2026');
   });
   it('formats the [P/D] status', () => {
@@ -292,19 +384,25 @@ describe('bucketView (timeline bucketing boundaries)', () => {
   };
   it('buckets past / today..+10d / +10..+20d / future, incl. exact edges', () => {
     const entries = [
-      e('2026-12-25', 'mo|dk|A'),  // yesterday -> past
-      e('2026-12-26', 'mo|sk|A'),  // today -> d10 (s < t is false)
-      e('2027-01-05', 'mo|ok|A'),   // exactly +10d -> d10
-      e('2027-01-06', 'mo|kk|A'),   // +10d+1 -> d20
-      e('2027-01-15', 'mo|ck|A'),   // exactly +20d -> d20
-      e('2027-01-16', 'bio|dk|A'),  // +20d+1 -> future
+      e('2026-12-25', 'mo|dk|A'), // yesterday -> past
+      e('2026-12-26', 'mo|sk|A'), // today -> d10 (s < t is false)
+      e('2027-01-05', 'mo|ok|A'), // exactly +10d -> d10
+      e('2027-01-06', 'mo|kk|A'), // +10d+1 -> d20
+      e('2027-01-15', 'mo|ck|A'), // exactly +20d -> d20
+      e('2027-01-16', 'bio|dk|A'), // +20d+1 -> future
     ];
     const view = bucketView(entries, now);
-    expect(view.map(v => v.type + ':' + v.key)).toEqual([
-      'sec:past', 'row:mo|dk|A',
-      'sec:d10', 'row:mo|sk|A', 'row:mo|ok|A',
-      'sec:d20', 'row:mo|kk|A', 'row:mo|ck|A',
-      'sec:future', 'row:bio|dk|A',
+    expect(view.map((v) => v.type + ':' + v.key)).toEqual([
+      'sec:past',
+      'row:mo|dk|A',
+      'sec:d10',
+      'row:mo|sk|A',
+      'row:mo|ok|A',
+      'sec:d20',
+      'row:mo|kk|A',
+      'row:mo|ck|A',
+      'sec:future',
+      'row:bio|dk|A',
     ]);
     expect(view[0].sec.label).toBe('Minulé');
     expect(view[2].sec.label).toBe('Dnes – +10 dní');
@@ -312,7 +410,7 @@ describe('bucketView (timeline bucketing boundaries)', () => {
   it('omits empty buckets and handles empty input', () => {
     expect(bucketView([], now)).toEqual([]);
     const view = bucketView([e('2027-06-01', 'mo|ck|A')], now);
-    expect(view.map(v => v.type + ':' + v.key)).toEqual(['sec:future', 'row:mo|ck|A']);
+    expect(view.map((v) => v.type + ':' + v.key)).toEqual(['sec:future', 'row:mo|ck|A']);
   });
 });
 

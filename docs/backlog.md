@@ -28,11 +28,11 @@ architectural, gets an ADR in `docs/adr/`. Recorded during bootstrap Phase 2.
   absorbed into the existing Angular client and Alpine removed once the refactor is
   complete; page count will grow (administration and more features). Decision (user,
   2026-12-26): **no ADR required** for the framework switch — justification is the
-  upcoming Angular integration, not this repo. Status: the pure logic (filename
-  regex/parsing, validation, name generation, timeline bucketing, date formatting)
-  has been extracted from `client/src/main.js` into `client/src/pure.js` and is guarded
-  by vitest characterization tests in `client/test/pure.test.js` (the
-  `documents`/`documents_round` duplication is unified there via a `withCategory` flag).
-  When picked up: port `pure.js` against those tests first, then migrate pages one by one
-  against the unchanged API contract. Dropping the unused `htmx.org` dependency only
-  makes sense if the Alpine client lives longer than expected — skip unless that changes.
+  upcoming Angular integration, not this repo. Status (2026-12-26): `client/` is now an
+  Angular 22 workspace (`src/`); the Alpine app lives in `client/legacy/` and still builds
+  to `client/dist` (deploy unchanged). The pure logic was extracted to
+  `legacy/src/pure.js` with vitest tests (`client/test/pure.test.js`) and is being ported
+  to `src/app/core/pure.ts` + `pure.spec.ts` — port those against the same tests first,
+  then the API service layer, then pages one by one against the unchanged API contract.
+  At cutover: nginx serves the Angular bundle with an SPA fallback, `legacy/` and the
+  alpinejs/htmx deps are deleted. (htmx was never used — no `hx-*` anywhere.)

@@ -1,7 +1,19 @@
-# Responsibility map: client (vite + Alpine.js + htmx)
+# Responsibility map: client (legacy vite + Alpine.js app, mid-migration to Angular)
+
+## Angular migration layout (2026-12-26)
+
+`client/` is now an **Angular 22 workspace** (`angular.json`, `src/`, standalone +
+zoneless). The Alpine app below moved to `client/legacy/`; vite's root is `legacy/`, so
+`npm run build` still produces `client/dist/*.html` — deploy/nginx unchanged until cutover.
+The Angular app builds via `npm run build:ng` → `client/dist-ng/browser`. At cutover: point
+nginx at the Angular bundle with an SPA fallback, delete `legacy/`, drop alpinejs/htmx.
+Pure logic is ported `legacy/src/pure.js` → `src/app/core/pure.ts` with vitest specs
+(`client/test/pure.test.js` for legacy, `src/app/core/pure.spec.ts` for Angular).
+
+## Legacy app (`client/legacy/`)
 
 Static multi-page site, no build-time framework. Every page loads the single entry
-`client/src/main.js` (`<script type="module">`); Alpine components are registered there
+`legacy/src/main.js` (`<script type="module">`); Alpine components are registered there
 via `Alpine.data('<name>')` and bound in the HTML via `x-data="<name>"`. Anchors below are
 component/file names, not line numbers.
 
@@ -21,7 +33,7 @@ components in `main.js` are thin wrappers delegating to it (see "Observations").
 - `htmx.org` is imported in `main.js` but **no `hx-*` attribute exists in any page** —
   htmx is currently dead weight.
 
-## `client/src/main.js` concern map
+## `client/legacy/src/main.js` concern map
 
 | Concern | Anchor (`Alpine.data`) | Responsibility |
 |---|---|---|
