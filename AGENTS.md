@@ -47,6 +47,9 @@ document submissions, timelines.
 
 - Plain HTML + alpinejs + htmx. **No formatter/linter is configured — do not add one**
   without an ADR. Keep markup/JS hand-consistent with existing pages.
+- Pure DOM-free logic (filename regex/parsing, validation, name generation, date
+  formatting, timeline bucketing) lives in `client/src/pure.js`, imported by `main.js`.
+  It is covered by vitest characterization tests in `client/test/` (`npm test`).
 
 ### Docs stay in sync
 
@@ -91,6 +94,7 @@ make test-api                   # characterization tests; each test gets a fresh
 make api                        # cargo run, DATABASE_URL + DOCUMENT_DIR set
 make api-watch                  # cargo watch -x run
 make client                     # vite dev server
+cd client && npm test           # vitest characterization tests for client/src/pure.js
 ```
 
 API env vars (all optional, defaults in `api/src/main.rs` `main()`):
