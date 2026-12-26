@@ -55,8 +55,8 @@ document submissions, timelines.
   decision 2026-12-26; this overrides the earlier "no formatter without ADR" rule for
   those paths only.
 - Pure DOM-free logic (filename regex/parsing, validation, name generation, date
-  formatting, timeline bucketing) is being ported from `legacy/src/pure.js` to
-  `client/src/app/core/pure.ts`; vitest covers both (`npm test`: `test/` for the
+  formatting, timeline bucketing) lives in `client/src/app/core/pure.ts` (ported
+  from `legacy/src/pure.js`); vitest covers both (`npm test`: `test/` for the
   legacy app, `src/**/*.spec.ts` for Angular).
 
 ### Docs stay in sync
