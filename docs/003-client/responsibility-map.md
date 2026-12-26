@@ -5,6 +5,10 @@ Static multi-page site, no build-time framework. Every page loads the single ent
 via `Alpine.data('<name>')` and bound in the HTML via `x-data="<name>"`. Anchors below are
 component/file names, not line numbers.
 
+Pure, DOM-free logic (filename regex/parsing, validation, name generation, date formatting,
+timeline bucketing) lives in `client/src/pure.js` as plain exported functions; the Alpine
+components in `main.js` are thin wrappers delegating to it (see "Observations").
+
 ## Build & routing
 
 - `client/vite.config.js` — build inputs are the 6 HTML pages → `client/dist/` (nginx web
@@ -24,11 +28,11 @@ component/file names, not line numbers.
 | Bootstrap | top of `main.js`, `Alpine.start()` | imports Alpine + htmx, `window.Alpine`, starts Alpine |
 | Terminovnik grid | `'terminovnik'` | fetches `/api/terminovnik` + `/api/enum/pos` + `/api/enum/round`; sorts rounds by `ROUND_ORDER`; flattens pos→categories→cells into single-root `x-for` rows; `cellLabel`/`cellTitle` render date + `[P/D]` status |
 | Podklady detail | `'podklady'` | parses `/podklady/:pos/:round/:cat` from `location.pathname`; fetches `/api/podklady/…` (404 → "Neexistuje") + `/api/round-info/…`; links to documents page |
-| Documents (per-category) | `'documents'` | `/documents/:pos/:round/:cat`: fetches all 5 enums + `/api/document/…` + `/api/round-info/…`; builds `filenameRx` from enum codes (longest-first alternations, abbrev anchored); `parseFilename` prefills part/type/hungarian/ext; `addFiles` dedups by name\|size\|mtime; `validate` (100 MB total, in-batch dup, already-submitted, missing type, filename/context mismatch warnings); `nameFromAttrs`/`generatedName`; `saveRoundInfo` (POST round-info); `submitAll` (multipart `files`+`metadata`, reload on success); `deleteDoc` (DELETE) |
+| Documents (per-category) | `'documents'` | `/documents/:pos/:round/:cat`: fetches all 5 enums + `/api/document/…` + `/api/round-info/…`; builds `filenameRx` via `pure.buildFilenameRx` (longest-first alternations, abbrev anchored); filename parsing / validation / name generation delegate to `pure.js` (`parseFilename`, `validateEntry` with `withCategory=false`, `nameFromAttrs`); `addFiles` dedups by name\|size\|mtime; `saveRoundInfo` (POST round-info); `submitAll` (multipart `files`+`metadata`, reload on success); `deleteDoc` (DELETE) |
 | Auth bar | `'auth'` | on both documents pages: `/api/me` on load, `/api/login` (field `password_hash` carries plaintext), `/api/logout`; signed `nivam_session` cookie |
 | Podklady round overview | `'podklady_round'` | `/podklady/:pos/:round`: `/api/enum/pos` + `/api/enum/round` + `/api/round-info/:pos` filtered to the round; table of categories with dates + P/D |
-| Documents round (grouped) | `'documents_round'` | `/documents/:pos/:round`: like `'documents'` but category is per file (parsed from filename or chosen manually); fetches `/api/document/…` **per category**; `submitAll` groups entries by category → one POST per category; `deleteDoc` per category |
-| Timeline | `'timeline'` | `/timeline`: `/api/timeline`; client-side bucketing by `starts_on` (past / ≤10 d / ≤20 d / >20 d); flat `view` list of sec/row items for single-root `x-for`; `dateText` mirrors server `cell_text` rules; `fmtD` D.M.YYYY |
+| Documents round (grouped) | `'documents_round'` | `/documents/:pos/:round`: like `'documents'` but category is per file (parsed from filename or chosen manually) — same `pure.js` delegates with `withCategory=true`; fetches `/api/document/…` **per category**; `submitAll` groups entries by category → one POST per category; `deleteDoc` per category |
+| Timeline | `'timeline'` | `/timeline`: `/api/timeline`; bucketing by `starts_on` via `pure.bucketView` (past / ≤10 d / ≤20 d / >20 d); flat `view` list of sec/row items for single-root `x-for`; `dateText`/`fmtD` in `pure.js` mirror server `cell_text` rules / D.M.YYYY |
 
 ## HTML pages
 
@@ -46,10 +50,13 @@ file; only `documents*.html` have the auth topbar.
 
 ## Observations (Phase 2 candidates)
 
-- **Duplicated logic**: `'documents'` and `'documents_round'` share the filename-regex
-  builder, `parseFilename`, `extOf`, validation, `nameFromAttrs`, `partName`/`typeName`
-  (~200 lines) — they differ only in category handling (fixed vs per-file). Extract into
-  a shared Alpine factory or plain module functions.
+- **Shared pure logic**: `'documents'` and `'documents_round'` differ only in category
+  handling (fixed vs per-file); the shared logic (filename regex builder, `parseFilename`,
+  `extOf`, validation keys, `validateEntry`, `nameFromAttrs`, `yyOf`, `toIso`, timeline
+  `bucketView`/`dateText`/`fmtD`/`statusText`, `submittedGroups`, `categoryOfParsed`/
+  `docCodeOf`) lives in `client/src/pure.js` — plain exported functions, unit-tested in
+  `client/test/` (vitest), ready to port into the Angular client. `partName`/`typeName`
+  remain per-component (enum lookup only).
 - `htmx` imported but unused — either use it or drop the dependency.
 - `submitAll` does `window.location.reload()` on success — fine, but any error mid-way in
   `documents_round` (multi-category) leaves earlier categories committed and the UI stale

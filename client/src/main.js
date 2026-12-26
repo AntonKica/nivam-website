@@ -1,5 +1,6 @@
 import Alpine from 'alpinejs';
 import 'htmx.org';
+import * as pure from './pure.js';
 
 window.Alpine = Alpine;
 
@@ -169,34 +170,10 @@ Alpine.data('documents', () => ({
     const cur = this.categoryDocs.find(c => c.category_code === this.context.category);
     this.categoryDocCode = cur ? cur.category_code_document : this.context.category;
 
-    // longest codes first so a prefix code never shadows a longer one
-    const alt = arr => arr.map(c => c.code).sort((a, b) => b.length - a.length).join('|');
-    const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const catAlt = this.categoryDocs
-      .map(c => c.category_code_document)
-      .filter(Boolean)
-      .sort((a, b) => b.length - a.length)
-      .map(esc)
-      .join('|');
-    // anchor the abbreviation to real pos abbreviations (longest first) so a
-    // greedy letter run can't swallow a category/part letter, e.g. "CHO..."
-    const abbrevAlt = poses.map(p => p.abbrev).filter(Boolean)
-      .sort((a, b) => b.length - a.length)
-      .map(esc)
-      .join('|');
-    this.filenameRx = new RegExp(
-      '^(?<abbrev>' + abbrevAlt + ')(?<volume>\\d+)(?<round>' + alt(this.roundCodes) + ')' +
-      '(?<category_code_document>' + catAlt + ')?(?:(?<part>' + alt(this.partCodes) + '))?' +
-      '(?<type>' + alt(this.typeCodes) + ')(?<yy>\\d{2})(?<m>m)?' +
-      '\\.(?<ext>[A-Za-z0-9]+)$'
-    );
+    this.filenameRx = pure.buildFilenameRx(poses, this.roundCodes, this.partCodes, this.typeCodes, this.categoryDocs);
   },
 
-  get yy() {
-    const n = new Date();
-    const ending = n.getMonth() >= 8 ? n.getFullYear() + 1 : n.getFullYear();
-    return String(ending % 100).padStart(2, '0');
-  },
+  get yy() { return pure.yyOf(); },
 
   get ctxInfo() {
     const p = this.posInfo;
@@ -209,23 +186,9 @@ Alpine.data('documents', () => ({
   },
 
   /* ---------- filename parsing (prefills metadata) ---------- */
-  parseFilename(name) {
-    const m = this.filenameRx ? this.filenameRx.exec(name) : null;
-    if (!m) return null;
-    return {
-      part: m.groups.part || '',
-      type: m.groups.type,
-      is_hungarian: !!m.groups.m,
-      ext: m.groups.ext.toLowerCase(),
-      category_code_document: m.groups.category_code_document || '',
-      raw: m.groups,
-    };
-  },
+  parseFilename(name) { return pure.parseFilename(this.filenameRx, name); },
 
-  extOf(name) {
-    const i = name.lastIndexOf('.');
-    return i === -1 ? '' : name.slice(i + 1).toLowerCase();
-  },
+  extOf(name) { return pure.extOf(name); },
 
   /* ---------- acquisition ---------- */
   addFiles(ev) {
@@ -253,44 +216,22 @@ Alpine.data('documents', () => ({
   clearAll() { this.entries = []; this.message = ''; },
 
   /* ---------- validation ---------- */
-  keyOf(e) { return [e.attrs.part, e.attrs.type, e.attrs.is_hungarian, e.attrs.ext].join('|'); },
+  keyOf(e) { return pure.entryKey(e.attrs, false); },
 
-  existingKeys() {
-    return new Set(this.submitted.map(s =>
-      [s.document_part, s.document_type, s.is_hungarian, s.document_ext].join('|')));
-  },
+  existingKeys() { return pure.existingKeys(this.submitted, false); },
 
-  duplicateKeys() {
-    const counts = new Map();
-    for (const e of this.entries) {
-      const k = this.keyOf(e);
-      counts.set(k, (counts.get(k) || 0) + 1);
-    }
-    return new Set([...counts].filter(([, n]) => n > 1).map(([k]) => k));
-  },
+  duplicateKeys() { return pure.duplicateKeys(this.entries, false); },
 
   validate(e) {
-    const errors = [], warnings = [];
-    if (!e.parsed) {
-      warnings.push('názov nezodpovedá očakávanému vzoru; vyplňte stĺpce ručne');
-    } else {
-      const p = this.posInfo || {};
-      const mm = [];
-      if (p.abbrev !== undefined && e.parsed.raw.abbrev !== p.abbrev) mm.push('skratka');
-      if (p.volume !== undefined && e.parsed.raw.volume !== String(p.volume)) mm.push('ročník');
-      if (e.parsed.raw.round !== this.context.round) mm.push('kolo');
-      if (e.parsed.category_code_document !== this.categoryDocCode) mm.push('kategória');
-      if (e.parsed.raw.yy !== this.yy) mm.push('šk. rok');
-      if (mm.length) warnings.push('názov nesúhlasí s kontextom stránky (' + mm.join(', ') + ')');
-    }
-    const totalSize = this.entries.reduce((s, x) => s + x.file.size, 0);
-    if (totalSize > 100 * 1024 * 1024) errors.push('celková veľkosť súborov presahuje 100 MB');
-    if (!e.attrs.type) errors.push('typ materiálu je povinný');
-    if (this.duplicateKeys().has(this.keyOf(e)))
-      errors.push('duplicita: rovnaká kombinácia časť/typ/maďarský/prípona je už v zozname');
-    if (this.existingKeys().has(this.keyOf(e)))
-      errors.push('dokument už bol odovzdaný');
-    return { errors, warnings };
+    return pure.validateEntry(
+      {
+        posInfo: this.posInfo,
+        round: this.context.round,
+        yy: this.yy,
+        expectedDocCode: () => this.categoryDocCode,
+      },
+      e, this.entries, this.submitted, false
+    );
   },
 
   statusOf(e) {
@@ -304,11 +245,10 @@ Alpine.data('documents', () => ({
 
   /* ---------- generated document name ---------- */
   nameFromAttrs(attrs) {
-    const p = this.posInfo || {};
-    return (p.abbrev || '') + (p.volume !== undefined ? p.volume : '') +
-      this.context.round + this.categoryDocCode +
-      (attrs.part || '') + (attrs.type || '') + this.yy +
-      (attrs.is_hungarian ? 'm' : '') + '.' + (attrs.ext || '');
+    return pure.nameFromAttrs(
+      { posInfo: this.posInfo, round: this.context.round, yy: this.yy, categoryDocCode: this.categoryDocCode },
+      attrs, false
+    );
   },
 
   generatedName(e) { return this.nameFromAttrs(e.attrs); },
@@ -329,11 +269,7 @@ Alpine.data('documents', () => ({
   },
 
   /* ---------- round-info (stav odovzdania) ---------- */
-  toIso(s) {
-    if (!s) return '';
-    const [d, m, y] = s.split('.');
-    return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-  },
+  toIso(s) { return pure.toIso(s); },
 
   async saveRoundInfo() {
     if (!this.riEdit.received_on) {
@@ -538,25 +474,7 @@ Alpine.data('documents_round', () => ({
     this.posInfo = poses.find(p => p.code === this.context.pos) || null;
     this.categoryDocs = allCats.filter(c => c.pos_code === this.context.pos);
 
-    // longest codes first so a prefix code never shadows a longer one
-    const alt = arr => arr.map(c => c.code).sort((a, b) => b.length - a.length).join('|');
-    const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const catAlt = this.categoryDocs
-      .map(c => c.category_code_document)
-      .filter(Boolean)
-      .sort((a, b) => b.length - a.length)
-      .map(esc)
-      .join('|');
-    const abbrevAlt = poses.map(p => p.abbrev).filter(Boolean)
-      .sort((a, b) => b.length - a.length)
-      .map(esc)
-      .join('|');
-    this.filenameRx = new RegExp(
-      '^(?<abbrev>' + abbrevAlt + ')(?<volume>\\d+)(?<round>' + alt(this.roundCodes) + ')' +
-      '(?<category_code_document>' + catAlt + ')?(?:(?<part>' + alt(this.partCodes) + '))?' +
-      '(?<type>' + alt(this.typeCodes) + ')(?<yy>\\d{2})(?<m>m)?' +
-      '\\.(?<ext>[A-Za-z0-9]+)$'
-    );
+    this.filenameRx = pure.buildFilenameRx(poses, this.roundCodes, this.partCodes, this.typeCodes, this.categoryDocs);
 
     // submitted documents, fetched per category and tagged with category_code
     const subs = await Promise.all(this.categoryDocs.map(c =>
@@ -567,11 +485,7 @@ Alpine.data('documents_round', () => ({
     this.submitted = subs.flat();
   },
 
-  get yy() {
-    const n = new Date();
-    const ending = n.getMonth() >= 8 ? n.getFullYear() + 1 : n.getFullYear();
-    return String(ending % 100).padStart(2, '0');
-  },
+  get yy() { return pure.yyOf(); },
 
   get ctxInfo() {
     const p = this.posInfo;
@@ -582,46 +496,17 @@ Alpine.data('documents_round', () => ({
       ', šk. rok: 20' + this.yy;
   },
 
-  get submittedGroups() {
-    const m = new Map();
-    for (const s of this.submitted) {
-      if (!m.has(s.category_code)) m.set(s.category_code, []);
-      m.get(s.category_code).push(s);
-    }
-    return [...m.entries()].map(([category, rows]) => ({ category, rows }));
-  },
+  get submittedGroups() { return pure.submittedGroups(this.submitted); },
 
   /* ---------- filename parsing ---------- */
-  parseFilename(name) {
-    const m = this.filenameRx ? this.filenameRx.exec(name) : null;
-    if (!m) return null;
-    return {
-      part: m.groups.part || '',
-      type: m.groups.type,
-      is_hungarian: !!m.groups.m,
-      ext: m.groups.ext.toLowerCase(),
-      category_code_document: m.groups.category_code_document || '',
-      raw: m.groups,
-    };
-  },
+  parseFilename(name) { return pure.parseFilename(this.filenameRx, name); },
 
   // map the parsed category_code_document back to category_code
-  categoryOfParsed(p) {
-    if (!p) return '';
-    const docCode = p.category_code_document || '';
-    const c = this.categoryDocs.find(c => c.category_code_document === docCode);
-    return c ? c.category_code : '';
-  },
+  categoryOfParsed(p) { return pure.categoryOfParsed(this.categoryDocs, p); },
 
-  docCodeOf(categoryCode) {
-    const c = this.categoryDocs.find(c => c.category_code === categoryCode);
-    return c ? (c.category_code_document || '') : '';
-  },
+  docCodeOf(categoryCode) { return pure.docCodeOf(this.categoryDocs, categoryCode); },
 
-  extOf(name) {
-    const i = name.lastIndexOf('.');
-    return i === -1 ? '' : name.slice(i + 1).toLowerCase();
-  },
+  extOf(name) { return pure.extOf(name); },
 
   /* ---------- acquisition ---------- */
   addFiles(ev) {
@@ -653,47 +538,25 @@ Alpine.data('documents_round', () => ({
   clearAll() { this.entries = []; this.message = ''; },
 
   /* ---------- validation ---------- */
-  keyOf(e) { return [e.attrs.category, e.attrs.part, e.attrs.type, e.attrs.is_hungarian, e.attrs.ext].join('|'); },
+  keyOf(e) { return pure.entryKey(e.attrs, true); },
 
-  existingKeys() {
-    return new Set(this.submitted.map(s =>
-      [s.category_code, s.document_part, s.document_type, s.is_hungarian, s.document_ext].join('|')));
-  },
+  existingKeys() { return pure.existingKeys(this.submitted, true); },
 
-  duplicateKeys() {
-    const counts = new Map();
-    for (const e of this.entries) {
-      const k = this.keyOf(e);
-      counts.set(k, (counts.get(k) || 0) + 1);
-    }
-    return new Set([...counts].filter(([, n]) => n > 1).map(([k]) => k));
-  },
+  duplicateKeys() { return pure.duplicateKeys(this.entries, true); },
 
   validate(e) {
-    const errors = [], warnings = [];
-    if (!e.attrs.category) errors.push('kategória je povinná');
-    if (!e.parsed) {
-      warnings.push('názov nezodpovedá očakávanému vzoru; vyplňte stĺpce ručne');
-    } else {
-      const p = this.posInfo || {};
-      const mm = [];
-      if (p.abbrev !== undefined && e.parsed.raw.abbrev !== p.abbrev) mm.push('skratka');
-      if (p.volume !== undefined && e.parsed.raw.volume !== String(p.volume)) mm.push('ročník');
-      if (e.parsed.raw.round !== this.context.round) mm.push('kolo');
-      const sel = this.categoryDocs.find(c => c.category_code === e.attrs.category);
-      if (e.parsed.category_code_document !== (sel ? (sel.category_code_document || '') : e.parsed.category_code_document))
-        mm.push('kategória');
-      if (e.parsed.raw.yy !== this.yy) mm.push('šk. rok');
-      if (mm.length) warnings.push('názov nesúhlasí so zvolenými údajmi (' + mm.join(', ') + ')');
-    }
-    const totalSize = this.entries.reduce((s, x) => s + x.file.size, 0);
-    if (totalSize > 100 * 1024 * 1024) errors.push('celková veľkosť súborov presahuje 100 MB');
-    if (!e.attrs.type) errors.push('typ materiálu je povinný');
-    if (this.duplicateKeys().has(this.keyOf(e)))
-      errors.push('duplicita: rovnaká kombinácia kategória/časť/typ/maďarský/prípona je už v zozname');
-    if (this.existingKeys().has(this.keyOf(e)))
-      errors.push('dokument už bol odovzdaný');
-    return { errors, warnings };
+    return pure.validateEntry(
+      {
+        posInfo: this.posInfo,
+        round: this.context.round,
+        yy: this.yy,
+        expectedDocCode: (attrs, parsed) => {
+          const sel = this.categoryDocs.find(c => c.category_code === attrs.category);
+          return sel ? (sel.category_code_document || '') : parsed.category_code_document;
+        },
+      },
+      e, this.entries, this.submitted, true
+    );
   },
 
   statusOf(e) {
@@ -707,11 +570,10 @@ Alpine.data('documents_round', () => ({
 
   /* ---------- generated document name ---------- */
   nameFromAttrs(attrs) {
-    const p = this.posInfo || {};
-    return (p.abbrev || '') + (p.volume !== undefined ? p.volume : '') +
-      this.context.round + this.docCodeOf(attrs.category) +
-      (attrs.part || '') + (attrs.type || '') + this.yy +
-      (attrs.is_hungarian ? 'm' : '') + '.' + (attrs.ext || '');
+    return pure.nameFromAttrs(
+      { posInfo: this.posInfo, round: this.context.round, yy: this.yy, categoryDocs: this.categoryDocs },
+      attrs, true
+    );
   },
 
   generatedName(e) { return this.nameFromAttrs(e.attrs); },
@@ -808,57 +670,14 @@ Alpine.data('timeline', () => ({
   // Flat list: {type:'sec'} header item followed by its {type:'row'} items.
   // One x-for over a single-root <tr> per item — x-for templates with multiple
   // roots are ignored by Alpine ("x-for templates require a single root element").
-  get view() {
-    const DAY = 86400000;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const t = today.getTime();
-    const parseIso = s => {
-      const [y, m, d] = s.split('-').map(Number);
-      return new Date(y, m - 1, d).getTime();
-    };
-    const buckets = { d10: [], d20: [], future: [], past: [] };
-    for (const e of this.entries) {
-      const s = parseIso(e.starts_on);
-      if (s < t) buckets.past.push(e);
-      else if (s <= t + 10 * DAY) buckets.d10.push(e);
-      else if (s <= t + 20 * DAY) buckets.d20.push(e);
-      else buckets.future.push(e);
-    }
-    // chronological order: past first, then upcoming windows
-    const defs = [
-      { key: 'past', label: 'Minulé', rows: buckets.past },
-      { key: 'd10', label: 'Dnes – +10 dní', rows: buckets.d10 },
-      { key: 'd20', label: '+10 – +20 dní', rows: buckets.d20 },
-      { key: 'future', label: '+20 dní a viac', rows: buckets.future },
-    ];
-    const out = [];
-    for (const sec of defs) {
-      if (!sec.rows.length) continue;
-      out.push({ type: 'sec', key: sec.key, sec });
-      for (const e of sec.rows) {
-        out.push({ type: 'row', key: e.pos_code + '|' + e.round_code + '|' + e.category_code, e });
-      }
-    }
-    return out;
-  },
+  get view() { return pure.bucketView(this.entries); },
 
-  fmtD(iso) {
-    const [y, m, d] = iso.split('-');
-    return `${+d}.${+m}.${y}`;
-  },
+  fmtD(iso) { return pure.fmtD(iso); },
 
   // same rules as the terminovnik cell_text: "do X", "do X/Y", "X–Y", "X"
-  dateText(e) {
-    const start = this.fmtD(e.starts_on);
-    const end = e.ends_on ? this.fmtD(e.ends_on) : '';
-    if (e.is_do) return end ? `do ${start}/${end}` : `do ${start}`;
-    return end ? `${start}–${end}` : start;
-  },
+  dateText(e) { return pure.dateText(e); },
 
-  statusOf(e) {
-    return `[${e.received_on ? 'P' : '-'}${e.distributed_on ? 'D' : '-'}]`;
-  },
+  statusOf(e) { return pure.statusText(e); },
 
   href(e) {
     return `/podklady/${e.pos_code}/${e.round_code}/${e.category_code}`;
