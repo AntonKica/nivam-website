@@ -32,7 +32,8 @@ architectural, gets an ADR in `docs/adr/`. Recorded during bootstrap Phase 2.
   Angular 22 workspace (`src/`); the Alpine app lives in `client/legacy/` and still builds
   to `client/dist` (deploy unchanged). The pure logic was extracted to
   `legacy/src/pure.js` with vitest tests (`client/test/pure.test.js`) and is being ported
-  to `src/app/core/pure.ts` + `pure.spec.ts` — port those against the same tests first,
-  then the API service layer, then pages one by one against the unchanged API contract.
+  to `src/app/core/pure.ts` + `pure.spec.ts` — DONE (37/37 specs pass alongside the 37
+  legacy ones). Next: the API service layer (typed wrappers for all /api endpoints),
+  then pages one by one against the unchanged API contract.
   At cutover: nginx serves the Angular bundle with an SPA fallback, `legacy/` and the
   alpinejs/htmx deps are deleted. (htmx was never used — no `hx-*` anywhere.)
