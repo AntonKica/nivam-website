@@ -1,0 +1,79 @@
+// Tests for the pure wire-format helpers in api-wire.ts (no TestBed, no Angular
+// imports): buildSubmitFormData must reproduce the exact multipart body the
+// legacy client sent, and apiErrorMessage the legacy `status + ' ' + text` strings.
+import { describe, it, expect } from 'vitest';
+import { apiErrorMessage, buildSubmitFormData, type SubmitEntry } from './api-wire';
+
+const entry = (over: Partial<SubmitEntry>): SubmitEntry => ({
+  file: new File(['x'], over.name ?? 'f.bin'),
+  name: over.name ?? 'f.bin',
+  part: '',
+  type: 'ul',
+  ext: 'bin',
+  is_hungarian: false,
+  ...over,
+});
+
+describe('buildSubmitFormData', () => {
+  it('appends one files field per entry in order, then a single metadata JSON array', () => {
+    const fd = buildSubmitFormData([
+      entry({ file: new File(['a'], 'a.pdf'), name: 'a.pdf', part: 'pr', ext: 'pdf' }),
+      entry({
+        file: new File(['b'], 'b.zip'),
+        name: 'b.zip',
+        type: 'ri',
+        ext: 'zip',
+        is_hungarian: true,
+      }),
+    ]);
+    const files = fd.getAll('files') as File[];
+    expect(files.map((f) => f.name)).toEqual(['a.pdf', 'b.zip']);
+    expect(files[0].size).toBe(1);
+    expect(JSON.parse(fd.get('metadata') as string)).toEqual([
+      {
+        file_index: 0,
+        document_part: 'pr',
+        document_type: 'ul',
+        document_ext: 'pdf',
+        is_hungarian: false,
+      },
+      {
+        file_index: 1,
+        document_part: null,
+        document_type: 'ri',
+        document_ext: 'zip',
+        is_hungarian: true,
+      },
+    ]);
+  });
+
+  it('maps empty part to null (server stores "" for no part)', () => {
+    const fd = buildSubmitFormData([entry({ name: 'n.pdf', part: '', ext: 'pdf' })]);
+    const meta = JSON.parse(fd.get('metadata') as string);
+    expect(meta[0].document_part).toBeNull();
+  });
+
+  it('empty entries produce no files and an empty metadata array', () => {
+    const fd = buildSubmitFormData([]);
+    expect(fd.getAll('files')).toEqual([]);
+    expect(JSON.parse(fd.get('metadata') as string)).toEqual([]);
+  });
+});
+
+describe('apiErrorMessage', () => {
+  it('formats an HttpErrorResponse-like error as "status body"', () => {
+    expect(apiErrorMessage({ status: 409, error: 'document already submitted' })).toBe(
+      '409 document already submitted',
+    );
+  });
+
+  it('falls back to the bare status when the body is not a string', () => {
+    expect(apiErrorMessage({ status: 500, error: {} })).toBe('500');
+    expect(apiErrorMessage({ status: 401 })).toBe('401');
+  });
+
+  it('stringifies non-HTTP errors', () => {
+    expect(apiErrorMessage(new Error('boom'))).toBe('Error: boom');
+    expect(apiErrorMessage('x')).toBe('x');
+  });
+});

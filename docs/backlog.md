@@ -33,7 +33,10 @@ architectural, gets an ADR in `docs/adr/`. Recorded during bootstrap Phase 2.
   to `client/dist` (deploy unchanged). The pure logic was extracted to
   `legacy/src/pure.js` with vitest tests (`client/test/pure.test.js`) and is being ported
   to `src/app/core/pure.ts` + `pure.spec.ts` — DONE (37/37 specs pass alongside the 37
-  legacy ones). Next: the API service layer (typed wrappers for all /api endpoints),
-  then pages one by one against the unchanged API contract.
+  legacy ones). API service layer DONE: `src/app/core/api.service.ts` (typed
+  `HttpClient` wrappers for all /api routes; wire types in `api.models.ts`, pure
+  multipart/error helpers in `api-wire.ts` + `api-wire.spec.ts`, 80/80 specs green;
+  `ng serve` proxies `/api` via `client/proxy.conf.json`). Next: pages one by one as
+  routed components against the unchanged API contract.
   At cutover: nginx serves the Angular bundle with an SPA fallback, `legacy/` and the
   alpinejs/htmx deps are deleted. (htmx was never used — no `hx-*` anywhere.)

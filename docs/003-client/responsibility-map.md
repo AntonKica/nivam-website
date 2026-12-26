@@ -10,6 +10,19 @@ nginx at the Angular bundle with an SPA fallback, delete `legacy/`, drop alpinej
 Pure logic is ported `legacy/src/pure.js` → `src/app/core/pure.ts` with vitest specs
 (`client/test/pure.test.js` for legacy, `src/app/core/pure.spec.ts` for Angular).
 
+## Angular core layer (`client/src/app/core/`)
+
+| File | Responsibility |
+|---|---|
+| `pure.ts` | DOM-free logic ported 1:1 from `legacy/src/pure.js` (filename regex/parsing, validation, name generation, date formatting, timeline bucketing); guarded by `pure.spec.ts` |
+| `api.models.ts` | wire types for every `/api` route, mirroring the serde structs in `api/src/*.rs`; shapes shared with `pure.ts` extend its interfaces |
+| `api.service.ts` | `ApiService` (`providedIn: 'root'`, `HttpClient`) — one typed method per endpoint in `api/src/app.rs::build_app`; relative `/api` URLs, path params URI-encoded; session cookie sent automatically (same origin); re-exports the pure helpers |
+| `api-wire.ts` | pure, Angular-free wire helpers: `buildSubmitFormData` (exact legacy multipart: one `files` field per entry + single `metadata` JSON array with `file_index`) and `apiErrorMessage` (`status + ' ' + body`); guarded by `api-wire.spec.ts` |
+
+`ng serve` proxies `/api` → `127.0.0.1:3000` (`client/proxy.conf.json`, wired in
+`angular.json` serve options), mirroring the legacy vite dev proxy. Pages are ported
+next, as routed components consuming `ApiService` + `pure.ts`.
+
 ## Legacy app (`client/legacy/`)
 
 Static multi-page site, no build-time framework. Every page loads the single entry

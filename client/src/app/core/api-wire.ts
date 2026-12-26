@@ -1,0 +1,47 @@
+// Pure wire-format helpers for the /api contract — no Angular imports, so they
+// are unit-testable in plain node vitest (api.service.spec.ts). Re-exported by
+// api.service.ts.
+import type { SubmitMeta } from './api.models';
+
+/** One staged file plus its metadata for ApiService.documentSubmit. */
+export interface SubmitEntry {
+  file: Blob;
+  name: string;
+  part: string; // '' is sent as null (server stores '')
+  type: string;
+  ext: string;
+  is_hungarian: boolean;
+}
+
+/**
+ * Builds the exact multipart body the legacy client sent (api/src/documents.rs
+ * ::document_submit): one `files` field per entry, in order, then a single
+ * `metadata` field holding the JSON array of SubmitMeta with file_index.
+ */
+export function buildSubmitFormData(entries: SubmitEntry[]): FormData {
+  const fd = new FormData();
+  entries.forEach((e) => fd.append('files', e.file, e.name));
+  fd.append(
+    'metadata',
+    JSON.stringify(
+      entries.map((e, i): SubmitMeta => ({
+        file_index: i,
+        document_part: e.part || null,
+        document_type: e.type,
+        document_ext: e.ext,
+        is_hungarian: e.is_hungarian,
+      })),
+    ),
+  );
+  return fd;
+}
+
+/** Formats an HttpErrorResponse like the legacy `res.status + ' ' + await res.text()`. */
+export function apiErrorMessage(err: unknown): string {
+  if (typeof err === 'object' && err !== null && 'status' in err) {
+    const e = err as { status: number; error?: unknown };
+    const body = typeof e.error === 'string' ? e.error : '';
+    return body ? `${e.status} ${body}` : `${e.status}`;
+  }
+  return String(err);
+}

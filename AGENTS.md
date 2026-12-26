@@ -58,6 +58,11 @@ document submissions, timelines.
   formatting, timeline bucketing) lives in `client/src/app/core/pure.ts` (ported
   from `legacy/src/pure.js`); vitest covers both (`npm test`: `test/` for the
   legacy app, `src/**/*.spec.ts` for Angular).
+- Typed API client for all `/api` routes: `client/src/app/core/api.service.ts`
+  (`HttpClient`, provided via `provideHttpClient(withFetch())` in `app.config.ts`)
+  with wire types in `api.models.ts` and pure wire-format helpers in `api-wire.ts`
+  (re-exported by the service). `ng serve` proxies `/api` → `127.0.0.1:3000` via
+  `client/proxy.conf.json`, mirroring the legacy vite dev proxy.
 
 ### Docs stay in sync
 
