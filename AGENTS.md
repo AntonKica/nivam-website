@@ -155,31 +155,31 @@ API env vars (all optional, defaults in `api/src/main.rs` `main()`):
 | `docs/architecture.md` | system architecture, crate-level dependency rationale |
 | `docs/schema.md` | DB schema (from `api/migrations/`) |
 | `docs/NNN-feature/` | per-feature docs (behavior, endpoints, edge cases) |
-| `docs/adr/xxx-*.md` | architectural decision records (created when needed, mainly Phase 2) |
+| `docs/adr/xxx-*.md` | architectural decision records (created when an architectural decision needs recording) |
 | `docs/backlog.md` | recorded future considerations (ApiError, tracing, submit ordering, CORS, roles) |
 | `docs/setup-test-server.md` | one-time test server provisioning (Arch) |
 
 Living docs reference **module paths** (`api/src/auth.rs`), never line numbers.
 
-## 6. Bootstrap workflow (temporary)
+## 6. Feature development workflow
 
-> **This section describes the one-time bootstrap of agentic coding into this repo
-> (document existing code → guard it with tests → refactor). It does NOT apply to future
-> feature development. Once the bootstrap is complete, replace this section with the normal
-> development workflow, or delete it.**
+Per task:
 
-Per bootstrap task, three phases:
+1. **Describe** — the user describes the task: goal, constraints, edge cases.
+2. **Propose** — the agent proposes the design before writing code: affected modules
+   (`api/src/...`, `client/src/app/...`), schema changes (`api/migrations/`), tests,
+   and docs (`docs/NNN-feature/`, `architecture.md`, `schema.md`, `AGENTS.md`). An ADR
+   (`docs/adr/`) is part of the proposal whenever the change is an architectural
+   decision (data model, auth/role model, crate structure, error contract).
+3. **Review** — user reviews and changes the proposal; open questions resolved. No code
+   before approval.
+4. **Implement** — code, tests, and docs in the same commit(s), atomic per category (§7).
+5. **Verify** — before every commit: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
+   `make test-api` for api changes; `npm test`, `npm run build`, `npm run format:check` for
+   client changes.
+6. **Approve** — user approves; next task.
 
-1. **Phase 0 — docs**: bootstrap/extend docs from existing code (`docs/NNN-feature/`).
-2. **Phase 1a — test harness**: programmatic DB fixtures + `#[sqlx::test]` scaffolding
-   (`api/src/tests.rs`, `make test-api`). Required before route tests — CSV seeds are NOT
-   a reliable fixture source. See `docs/002-api-tests/`.
-3. **Phase 1 — tests**: characterization tests guarding current behavior (must pass before
-   and after refactor).
-4. **Phase 2 — refactor**: restructure code; ADRs (`docs/adr/`) required for architectural
-   decisions to avoid mistakes down the line.
-
-Interaction loop per bootstrap task: task described → solution proposed → review → resolve →
+Interaction loop per task: task described → solution proposed → review → resolve →
 implement → review → next task.
 
 ## 7. Commits

@@ -1,8 +1,6 @@
-//! Characterization tests (bootstrap Phase 1): guard the CURRENT behavior of the
-//! API before/after the Phase 2 module split (ADR-002). Each test gets a fresh,
-//! migrated database via `#[sqlx::test]` (requires DATABASE_URL at test time and
-//! a CREATEDB user). Fixtures are seeded programmatically — CSV seeds are NOT a
-//! test fixture source.
+//! API tests. Each test gets a fresh, migrated database via `#[sqlx::test]` (requires
+//! DATABASE_URL at test time and a CREATEDB user). Fixtures are seeded programmatically —
+//! CSV seeds are NOT a test fixture source.
 
 use crate::app::{build_app, AppState};
 use crate::util::{document_name, fmt_date, school_year_yy};
@@ -544,7 +542,7 @@ async fn round_info_update_get_list(pool: PgPool) {
     assert_eq!(dk["starts_on"], "1.12.2026");
 }
 
-/// Read handlers map DB errors to 500 instead of panicking (Phase 2 fix).
+/// Read handlers map DB errors to 500 instead of panicking.
 #[sqlx::test(migrations = "./migrations")]
 async fn read_handlers_db_error_500(pool: PgPool) {
     seed(&pool).await;

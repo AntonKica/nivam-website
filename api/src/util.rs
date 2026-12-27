@@ -37,7 +37,6 @@ pub fn school_year_yy() -> String {
 }
 
 /// `{abbrev}{volume}{round}{category}{part?}{type}{yy}{m?}.{ext}`
-// Phase 2 refactor will collapse these into a struct; allow until then.
 #[allow(clippy::too_many_arguments)]
 pub fn document_name(
     abbrev: &str,

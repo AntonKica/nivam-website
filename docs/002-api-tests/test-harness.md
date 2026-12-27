@@ -1,7 +1,7 @@
 # Test harness: `api/src/tests.rs`
 
-Characterization tests for the API (bootstrap Phase 1a/1). Goal: guard the CURRENT behavior
-so refactors (Phase 2 module split, ADR-002) are safe.
+Test harness for the API. Goals: guard current behavior so refactors stay safe, and
+provide programmatic fixtures for new route tests (`make test-api`).
 
 ## Design
 
@@ -41,7 +41,7 @@ so refactors (Phase 2 module split, ADR-002) are safe.
 - One `#[sqlx::test(migrations = "./migrations")]` per test; call `seed(&pool).await` first.
 - Assert CURRENT behavior exactly (status codes, JSON shapes, `D.M.YYYY` date format, ISO dates
   in `/api/timeline`, 401/404/409/422 semantics). If a test documents surprising behavior,
-  comment it — that is Phase 2 refactor input.
+  comment it — that marks a candidate for a deliberate behavior change.
 - Error responses are plain text (`(StatusCode, String)`), not JSON — the `call` helper wraps
   them as `Value::String`.
 - Note: `document_submit` on an existing submission-info row only bumps `updated_on`
