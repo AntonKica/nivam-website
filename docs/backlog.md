@@ -7,6 +7,14 @@ architectural, gets an ADR in `docs/adr/`. Recorded during bootstrap Phase 2.
   plain-text `(StatusCode, String)` error bodies with an `ApiError: IntoResponse`
   (status + structured JSON message), so clients get machine-readable errors.
   Architectural — ADR recommended before implementing.
+  Status (2026-12-27): structure decided in `docs/adr/003-api-error.md` (plain payload
+  on success, 200/201; errors as `{"code","message"}` with a per-status code
+  registry) — implementation next.
+- **i18n (client-side resolution)**: localized text is resolved in the Angular client
+  (message catalog keyed by locale, Slovak default); the server stays locale-neutral —
+  error `code`s instead of prose (ADR-003), ISO dates instead of sk-SK-formatted
+  strings (later), enum `name`s remain Slovak data (locale columns in the enum tables
+  only if a second language is actually needed). ADR when implemented.
 - **Logging / tracing**: add `tracing` + `tracing-subscriber` (env-filter); instrument
   handlers and log mapped DB errors (today a 500 carries no log line). systemd already
   captures stdout/stderr into the journal on the test server.
