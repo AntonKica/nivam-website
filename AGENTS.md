@@ -9,7 +9,7 @@ document submissions, timelines.
 
 | Component | Tech | Notes |
 |---|---|---|
-| `api/` | Rust, axum 0.8, sqlx (Postgres), utoipa | single binary; runtime-checked SQL; see `docs/001-api-main/` |
+| `api/` | Rust, axum 0.8, sqlx (Postgres), utoipa | lib+bin split (ADR-002), compile-time SQL (ADR-001); see `docs/architecture.md` |
 | `client/` | Angular 22 app (`src/`, `angular.json`) | `npm run build` → `client/dist-ng/browser`, the nginx web root |
 | `api/migrations/` | SQL (sqlx-cli) | schema source of truth; see `docs/schema.md` |
 | `enums/` | CSV seed files | loaded by `make db-seed` |

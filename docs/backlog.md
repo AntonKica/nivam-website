@@ -58,6 +58,12 @@ architectural, gets an ADR in `docs/adr/`. Recorded during bootstrap Phase 2.
   `id`.
 - **Per-feature docs**: migrate `docs/001-api-main/` content into per-feature
   `docs/NNN-feature/` docs as the modules stabilize.
+  Status (2026-12-27): DONE — `docs/001-api-main/` was removed outright: it mapped the
+  pre-split single-file `api/src/main.rs` (superseded by ADR-002) and its line references no
+  longer exist. The living content (route inventory, crate rationale) was folded into
+  `docs/architecture.md` §1/§2; `docs/002-api-tests/` and `docs/003-client/` keep their
+  numbering. Per-feature API docs can be added later under `docs/NNN-feature/` as modules
+  stabilize.
 
 ## Client
 

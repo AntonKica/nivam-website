@@ -52,5 +52,6 @@ so refactors (Phase 2 module split, ADR-002) are safe.
 
 `api/Cargo.toml [dev-dependencies]`: `sqlx` (+`macros`, `migrate` — enables `#[sqlx::test]`
 and `sqlx::migrate!`), `tower` (+`util` — `oneshot`), `tempfile`. Dev-deps are excluded from
-`cargo build --release`, so the shipped binary keeps runtime-checked SQL only (see
-`docs/001-api-main/dependencies.md`).
+`cargo build --release`. All SQL uses compile-time `query!` macros (ADR-001) with the
+committed `api/.sqlx/` offline cache; runtime `query` is used only for the whitelisted
+dynamic table names in `enums.rs::code_exists`. Crate rationale: `docs/architecture.md` §2.
