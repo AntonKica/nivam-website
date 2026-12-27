@@ -302,8 +302,13 @@ pub async fn document_submit(
         .execute(&mut *tx)
         .await?;
     }
-    tx.commit().await?;
-
+    // Write the files BEFORE committing (backlog item 3): a committed row must
+    // always have its file on disk. The insert loop above already rejected duplicates
+    // via the unique constraint (tx rolls back on drop, no files written yet), so a
+    // 409 never overwrites an already-submitted file. If an fs write or the commit
+    // fails, the tx rolls back and the files written so far are removed — disk and
+    // DB stay consistent. A crash before commit leaves at most orphan files, which a
+    // retry overwrites (the row was never committed).
     let dir = state
         .document_dir
         .join(&pos_code)
@@ -313,14 +318,33 @@ pub async fn document_submit(
         tracing::error!(path = %dir.display(), error = %e, "failed to create document directory");
         ApiError::internal("internal error")
     })?;
+    let mut written: Vec<std::path::PathBuf> = Vec::new();
     for (i, m) in metadata.iter().enumerate() {
         let path = dir.join(&saved[i]);
-        if let Err(e) = tokio::fs::write(&path, &files[m.file_index].1).await {
-            tracing::error!(path = %path.display(), error = %e, "failed to write document file");
-            return Err(ApiError::internal("internal error"));
+        match tokio::fs::write(&path, &files[m.file_index].1).await {
+            Ok(_) => written.push(path),
+            Err(e) => {
+                tracing::error!(path = %path.display(), error = %e, "failed to write document file");
+                remove_written(&written).await;
+                return Err(ApiError::internal("internal error"));
+            }
         }
     }
+    if let Err(e) = tx.commit().await {
+        remove_written(&written).await;
+        return Err(ApiError::from(e));
+    }
     Ok((StatusCode::CREATED, Json(SubmitResponse { saved })))
+}
+
+/// Best-effort removal of files written by a failed submit, so a rolled-back
+/// transaction never leaves orphan files behind.
+async fn remove_written(written: &[std::path::PathBuf]) {
+    for p in written {
+        if let Err(e) = tokio::fs::remove_file(p).await {
+            tracing::warn!(path = %p.display(), error = %e, "failed to remove file after failed submit");
+        }
+    }
 }
 
 #[utoipa::path(

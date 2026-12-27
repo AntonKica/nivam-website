@@ -60,11 +60,14 @@ routes (401 otherwise). `POST /api/logout` clears it. No server-side session sto
 3. Per file: whitelist-validate part/type codes and ext; build filename
    `{abbrev}{volume}{round}{category}{part?}{type}{yy}{m?}.{ext}` (`yy` = school-year suffix);
    reject in-batch duplicates (409).
-4. DB transaction: insert rows (unique violation → 409), upsert `round_category_submission_info`
-   (received_on = today on first insert), **commit**.
-5. **After commit**: create `{DOCUMENT_DIR}/{pos}/{round}/{cat}/` and write the files.
-   ⚠ Known weakness: a filesystem failure here leaves DB rows without files (no rollback of
-   the committed rows, no compensation). Candidate for a Phase-2 fix/ADR.
+4. DB transaction: insert rows (unique violation → 409, tx rolls back before any file is
+   written), upsert `round_category_submission_info` (received_on = today on first insert).
+5. **Before commit**: create `{DOCUMENT_DIR}/{pos}/{round}/{cat}/` and write the files, then
+   `commit()`. If an fs write or the commit fails, the tx rolls back and the files written
+   so far are removed — a committed row always has its file (backlog item 3). A crash
+   before commit leaves at most orphan files, which a retry overwrites. Concurrent
+   submits are serialized by the unique constraint; a real fs lock for same-directory
+   writes is a future backlog item.
 
 ## 6. Environments
 

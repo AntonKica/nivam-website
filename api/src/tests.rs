@@ -415,6 +415,60 @@ async fn document_submit_validation(pool: PgPool) {
     assert_eq!(json["code"], "not_found");
 }
 
+/// Files are written before the DB commit (backlog item 3): an fs failure must leave
+/// NO rows behind (the old commit-first order orphaned them and 409-blocked retries).
+#[sqlx::test(migrations = "./migrations")]
+async fn document_submit_fs_error_leaves_no_rows(pool: PgPool) {
+    seed(&pool).await;
+    let (app, dir) = test_app(pool);
+    let cookie = login_cookie(&app).await;
+    // a regular file where the pos directory should be -> create_dir_all fails
+    std::fs::write(dir.path().join("mo"), b"blocker").unwrap();
+    let metadata = r#"[{"file_index":0,"document_part":"","document_type":"ul","document_ext":"pdf","is_hungarian":false}]"#;
+    let (status, _, json) = call(
+        &app,
+        multipart_submit(metadata, "tasks.pdf", b"%PDF-1", &cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(json["code"], "internal_error");
+    // no orphaned DB rows, no submission-info change
+    let (status, _, json) = call(&app, get("/api/document/mo/dk/A")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json.as_array().unwrap().len(), 0);
+    let (status, _, json) = call(&app, get("/api/round-info/mo/dk/A")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["received_on"], "20.11.2026"); // seeded value untouched
+}
+
+/// Partial fs failure mid-batch: files already written are removed again and the
+/// transaction rolls back, so disk and DB stay consistent.
+#[sqlx::test(migrations = "./migrations")]
+async fn document_submit_partial_fs_error_cleans_up(pool: PgPool) {
+    seed(&pool).await;
+    let (app, dir) = test_app(pool);
+    let cookie = login_cookie(&app).await;
+    let yy = school_year_yy();
+    let name_ul = document_name("M", 76, "dk", "A", None, "ul", &yy, false, "pdf");
+    let name_ri = document_name("M", 76, "dk", "A", None, "ri", &yy, false, "pdf");
+    // make the second target path a directory so writing the file fails (EISDIR)
+    std::fs::create_dir_all(dir.path().join("mo/dk/A").join(&name_ri)).unwrap();
+    let metadata = r#"[{"file_index":0,"document_part":"","document_type":"ul","document_ext":"pdf","is_hungarian":false},{"file_index":0,"document_part":"","document_type":"ri","document_ext":"pdf","is_hungarian":false}]"#;
+    let (status, _, json) = call(
+        &app,
+        multipart_submit(metadata, "tasks.pdf", b"%PDF-1", &cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(json["code"], "internal_error");
+    // the first file was written, then removed again
+    assert!(!dir.path().join("mo/dk/A").join(&name_ul).exists());
+    // and no rows were committed
+    let (status, _, json) = call(&app, get("/api/document/mo/dk/A")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json.as_array().unwrap().len(), 0);
+}
+
 #[sqlx::test(migrations = "./migrations")]
 async fn round_info_update_get_list(pool: PgPool) {
     seed(&pool).await;

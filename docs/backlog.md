@@ -28,9 +28,22 @@ architectural, gets an ADR in `docs/adr/`. Recorded during bootstrap Phase 2.
   constraint) while the client still gets the generic 500 body. Filesystem failures in
   `api/src/documents.rs::document_submit` log the affected `path` + io error. Failed
   logins in `api/src/auth.rs::login` log the attempted username (never the password).
-- **Submit ordering** (`api/src/documents.rs::document_submit`): the DB tx commits before
-  files are written; on filesystem failure the rows are orphaned. Needs an ADR
-  (compensating delete vs write-first vs outbox).
+- **Submit ordering** (`api/src/documents.rs::document_submit`): the DB tx used to commit
+  before files were written; on filesystem failure the rows were orphaned (and the unique
+  constraint then 409-blocked retries).
+  Status (2026-12-27): DONE — no ADR (oversight from initial development, not an
+  architectural choice). Files are now written after the inserts but BEFORE
+  `tx.commit()`; on fs-write or commit failure the tx rolls back and the files written
+  so far are removed (`remove_written`), so a committed row always has its file and a
+  rolled-back tx leaves no orphan files. The unique constraint serializes concurrent
+  duplicate submits (the loser 409s before writing any file).
+- **Concurrent file writes / fs lock** (future feature): concurrent submits to the same
+  `{pos}/{round}/{cat}` directory (and submit-vs-delete races) are guarded only by the DB
+  unique constraint — there is no filesystem lock. Consider: lock the parent directory,
+  copy current files to a temporary location, write the updates, swap back on success
+  (restore originals on failure), then remove the lock. For now the write-before-commit
+  order keeps disk and DB consistent; a crash mid-batch can leave orphan files, which a
+  retry overwrites (the row was never committed).
 - **CORS**: `CorsLayer::permissive()` in `api/src/app.rs::build_app` — tighten to known
   origins before prod.
 - **Role model**: admin / chairman / author-leader was designed (deleted
