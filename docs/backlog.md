@@ -2,13 +2,14 @@
 
 Not scheduled; each item becomes its own task (propose → review → implement) and, where
 architectural, gets an ADR in `docs/adr/`. Resolved items are removed here and live in git
-history + `docs/adr/` (ADR-001/002/003) + `docs/architecture.md`.
+history + `docs/adr/` (ADR-001/002/003/004) + `docs/architecture.md`.
 
-- **Role model**: admin / chairman / author-leader was designed (deleted
-  `model_definition.rs`) but never enforced; `AuthUser` in `api/src/auth.rs` carries only
-  `id`. Needs an ADR when implemented. Blocks the CSV import item below.
-- **CSV import**: two viable options, to be refined per import target (depends on the
-  role model for gating):
+- **User management (admin UI)**: lifecycle of `app_user` — create/edit/deactivate users and
+  assign roles (incl. pos/category scope) behind the administrator role. Until then, user
+  management on the test server is done by direct DB edits (see `docs/setup-test-server.md`).
+  The role model itself is done (ADR-004); this item blocks the CSV import item below.
+- **CSV import**: two viable options, to be refined per import target (gated by the role
+  model, ADR-004):
   - *Option 0 — ops-side*: script / `examples/` binary + `psql \copy` (like
     `make db-seed`). Best for one-off loads (initial user list — organisers are stable,
     their data is not maintained by this app).

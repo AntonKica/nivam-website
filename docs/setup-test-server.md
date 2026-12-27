@@ -181,6 +181,9 @@ ssh nivam-test@test.nivam-ulohy.online /usr/local/sbin/deploy-test.sh --seed
 set -a; . /etc/nivam/api-test.env; set +a
 HASH=$(cd /srv/nivam/app/api && cargo run --release --example hash_password -- '<choose-password>')
 psql "$DATABASE_URL" -c "insert into app_user (username, password_hash) values ('admin', '$HASH') on conflict (username) do nothing"
+# grant the administrator role ('' pos_code = global scope, ADR-004); after the first
+# deploy that applies migration 0004, re-run just this line once:
+psql "$DATABASE_URL" -c "insert into app_user_role (user_id, role_code, pos_code) select id, 'administrator', '' from app_user where username = 'admin' on conflict do nothing"
 ```
 
 Every later deploy (after pushing to CodeBerg):

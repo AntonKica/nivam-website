@@ -48,6 +48,10 @@ document submissions, timelines.
   Runtime `sqlx::query` only for whitelisted dynamic table names (`enum_lookup`, `code_exists`).
   Builds need the sqlx `macros` feature plus either `DATABASE_URL` at compile time or a
   committed `.sqlx/` offline cache (`cargo sqlx prepare`; see ADR-001).
+- Role-based access (ADR-004, `docs/004-roles/`): hardcoded `Role` enum +
+  `app_user_role`/`app_user_role_category` join tables; write-route handlers take `AppUser`
+  (roles resolved per request) and guard with `is_admin()` / `can_manage_documents(pos, cat)`
+  → 403 `forbidden`; all GET routes except `/api/me` are anonymous.
 
 ### Client (`client/`)
 

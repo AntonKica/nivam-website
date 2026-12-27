@@ -5,12 +5,12 @@ document submissions, timelines. Two deployable pieces: a Rust API binary and a 
 
 ## 1. Purpose & actors
 
-- **Public (no login)**: terminovník calendar grid, podklady detail, timeline, enum lookups,
-  document listing, round-info reads.
-- **Authenticated (signed session cookie)**: login/logout/me, document submit (multipart upload),
-  document delete, round-info update.
-- Role model (admin / pos chairman / author-collective leader) is designed but **not yet
-  enforced** — any logged-in user can currently hit all protected routes.
+- **Public (no login)**: health, terminovník calendar grid, podklady detail, timeline, enum
+  lookups, document listing, round-info reads.
+- **Authenticated (signed session cookie)**: login/logout, `/api/me`, and the write routes —
+  role-gated per ADR-004 (`docs/004-roles/`): document submit/delete need admin ∨
+  chairman(pos) ∨ author-leader(pos, cat); round-info update is admin-only. 401 without a
+  valid session, 403 `forbidden` when the role is insufficient.
 
 Routes (all under `/api` unless noted; handlers in the named `api/src/` module; errors are
 ADR-003 `{"code","message"}` bodies, success is a plain payload — 201 only for submit):
@@ -25,11 +25,11 @@ ADR-003 `{"code","message"}` bodies, success is a plain payload — 201 only for
 | GET | `/api/podklady/{pos_code}/{pos_round}/{pos_category}` | `podklady.rs::podklady` | no |
 | GET | `/api/enum/{schema}` | `enums.rs::enum_lookup` | no |
 | GET | `/api/document/{pos_code}/{pos_round}/{pos_category}` | `documents.rs::document_list` | no |
-| POST | `/api/document/{pos_code}/{pos_round}/{pos_category}/submit` | `documents.rs::document_submit` (100 MiB) | yes |
-| DELETE | `/api/document/{pos_code}/{pos_round}/{pos_category}` | `documents.rs::document_delete` | yes |
+| POST | `/api/document/{pos_code}/{pos_round}/{pos_category}/submit` | `documents.rs::document_submit` (100 MiB) | yes — role: admin/chairman/leader (403) |
+| DELETE | `/api/document/{pos_code}/{pos_round}/{pos_category}` | `documents.rs::document_delete` | yes — role: admin/chairman/leader (403) |
 | GET | `/api/round-info/{pos_code}` | `round_info.rs::round_info_list` | no |
 | GET | `/api/round-info/{pos_code}/{round_code}/{category_code}` | `round_info.rs::round_info_get` | no |
-| POST | `/api/round-info/{pos_code}/{round_code}/{category_code}` | `round_info.rs::round_info_update` | yes |
+| POST | `/api/round-info/{pos_code}/{round_code}/{category_code}` | `round_info.rs::round_info_update` | yes — admin only (403) |
 | GET | `/api/timeline` | `timeline.rs::timeline` | no |
 | GET | `/swagger-ui`, `/api-docs/openapi.json` | Swagger UI (`app.rs::ApiDoc`) | no |
 
@@ -88,8 +88,12 @@ every other path loads the Angular bundle and the router takes over. Dotfiles de
 
 `POST /api/login` {username, password} → argon2 verify against `app_user.password_hash` →
 signed cookie `nivam_session` = `{user_id}:{exp}`, 7-day TTL, HttpOnly, SameSite=Lax, signed
-with `SESSION_SECRET`. The `AuthUser` extractor parses + expiry-checks the cookie on protected
-routes (401 otherwise). `POST /api/logout` clears it. No server-side session store.
+with `SESSION_SECRET`. The `AppUser` extractor (`api/src/auth.rs`) parses + expiry-checks the
+cookie on protected routes (401 otherwise) and resolves the full user — `app_user` row +
+`app_user_role` (+ `app_user_role_category`) — on every authenticated request (ADR-004), so
+grants/revocations apply immediately. `POST /api/logout` clears the cookie. No server-side
+session store. Write-route handlers guard via `is_admin()` / `can_manage_documents(pos, cat)`
+→ 403 `forbidden` when the role is insufficient; all GET routes except `/api/me` are anonymous.
 
 ## 5. Document submit flow (multipart, auth, 100 MiB body limit)
 
@@ -146,7 +150,8 @@ Provisioning details: `docs/setup-test-server.md`.
 - **Body limit**: 100 MiB only on the submit route (nginx `client_max_body_size 100m` matches).
 - **Error handling** (ADR-003): success responses are plain payloads (`200`; `201` for
   document submit); every error response is JSON `{"code","message"}` via `ApiError`
-  (`api/src/error.rs`) — codes `bad_request` / `unauthorized` / `not_found` / `conflict` /
+  (`api/src/error.rs`) — codes `bad_request` / `unauthorized` / `forbidden` (ADR-004: role
+  insufficient) / `not_found` / `conflict` /
   `validation_failed` / `internal_error` / `service_unavailable`. No `unwrap()` in HTTP
   handlers. 500 bodies are generic (no sqlx internals leaked); the detail goes to server
   logs.
@@ -179,8 +184,9 @@ Provisioning details: `docs/setup-test-server.md`.
 - `docs/002-api-tests/` — test harness.
 - `docs/003-client/` — client responsibility map (Angular app: core layer, routed
   pages, nginx SPA fallback).
+- `docs/004-roles/` — role model & route permission matrix.
 - `docs/adr/` — decision records (ADR-001 compile-time SQL, ADR-002 lib+bin split,
-  ADR-003 ApiError).
+  ADR-003 ApiError, ADR-004 role model).
 - `docs/001-api-main/` was removed (2026-12-27, backlog item 6): it mapped the pre-split
   single-file `api/src/main.rs` (superseded by ADR-002). Its living content — the route
   inventory and the crate rationale — now lives in §1 and §2 of this file. The `002`/`003`
