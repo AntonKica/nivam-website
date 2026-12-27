@@ -1,0 +1,42 @@
+@if (loading()) {
+  <p>Načítava sa…</p>
+}
+@if (error()) {
+  <p class="error">{{ error() }}</p>
+}
+@if (data(); as d) {
+  <div>
+    <h1>{{ d.title }}</h1>
+    <p>
+      Kolo: <span>{{ d.round_label }}</span>
+    </p>
+    <p>
+      Kategória: <span>{{ d.category_code }}</span>
+    </p>
+    @if (d.termin) {
+      <p>
+        Termín: <span>{{ d.termin }}</span>
+      </p>
+    }
+    <h2>Aktuálny stav</h2>
+    @if (info(); as i) {
+      <div>
+        <p>
+          Odovzdané: <span>{{ i.received_on }}</span>
+        </p>
+        <p>
+          Distribuované: <span>{{ orDash(i.distributed_on) }}</span>
+        </p>
+        <p>
+          Posledná zmena: <span>{{ i.updated_on }}</span>
+        </p>
+      </div>
+    } @else {
+      <p>Zatiaľ žiadne údaje.</p>
+    }
+    <p>
+      <a [routerLink]="['/documents', pos, round, category]">Odovzdanie dokumentov →</a>
+    </p>
+    <p><a routerLink="/terminovnik">← späť na termínovník</a></p>
+  </div>
+}

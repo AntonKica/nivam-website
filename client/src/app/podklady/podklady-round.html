@@ -1,0 +1,39 @@
+@if (loading()) {
+  <p>Načítava sa…</p>
+}
+@if (error()) {
+  <p class="error">{{ error() }}</p>
+}
+@if (!loading() && !error()) {
+  <div>
+    <h1>{{ heading() }}</h1>
+    <table>
+      <thead>
+        <tr>
+          <th>Kategória</th>
+          <th>Termín</th>
+          <th>Odovzdané</th>
+          <th>Distribuované</th>
+          <th>Zmenené</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (r of rows(); track r.category_code) {
+          <tr>
+            <td>
+              <a [routerLink]="['/podklady', pos, round, r.category_code]">{{ r.category_code }}</a>
+            </td>
+            <td>{{ termText(r) }}</td>
+            <td>{{ orDash(r.received_on) }}</td>
+            <td>{{ orDash(r.distributed_on) }}</td>
+            <td>{{ orDash(r.updated_on) }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <p>
+      <a [routerLink]="['/documents', pos, round]">Odovzdanie dokumentov →</a>
+    </p>
+    <p><a routerLink="/terminovnik">← späť na termínovník</a></p>
+  </div>
+}

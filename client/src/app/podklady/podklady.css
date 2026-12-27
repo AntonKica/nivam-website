@@ -1,0 +1,11 @@
+/* Per-page overrides of the shared base (src/styles.css), ported from the
+   legacy inline <style> blocks of podklady.html / podklady_round.html. */
+:host h1 {
+  margin: 0 0 12px;
+}
+:host h2 {
+  margin: 16px 0 4px;
+}
+table {
+  margin-top: 8px;
+}

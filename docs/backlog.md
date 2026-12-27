@@ -38,7 +38,7 @@ architectural, gets an ADR in `docs/adr/`. Recorded during bootstrap Phase 2.
   multipart/error helpers in `api-wire.ts` + `api-wire.spec.ts`, 80/80 specs green;
   `ng serve` proxies `/api` via `client/proxy.conf.json`). Pages ported one by one as
   routed components against the unchanged API contract: terminovnik DONE
-  (`src/app/terminovnik/`, routes `''`+`'terminovnik'`); next: podklady, documents,
-  timeline.
+  (`src/app/terminovnik/`), podklady DONE (`src/app/podklady/`, routes
+  `/podklady/:pos/:round(/:category)`); next: documents, timeline.
   At cutover: nginx serves the Angular bundle with an SPA fallback, `legacy/` and the
   alpinejs/htmx deps are deleted. (htmx was never used — no `hx-*` anywhere.)
