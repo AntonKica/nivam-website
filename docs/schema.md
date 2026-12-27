@@ -31,7 +31,9 @@ pos 1────< pos_category 1────< pos_round_category >────1
   └────────────────── round_document_submission >────1 competition_document_part
                                                  >────1 competition_document_type
 
-app_user  (standalone — authentication only, no FKs)
+app_user 1────< app_user_role >────0..1 pos      (pos_code '' = global scope; no FK on '')
+             1│
+              └────< app_user_role_category >────1 pos_category
 ```
 
 ## 3. Table reference
@@ -60,15 +62,22 @@ app_user  (standalone — authentication only, no FKs)
 |---|---|---|
 | `app_user` | `id` serial PK, `username` unique, `password_hash` (argon2 PHC), `last_logged_in` timestamp null | created manually on server via `examples/hash_password.rs` |
 
+### Roles (`0004`, ADR-004)
+
+| Table | Columns | Notes |
+|---|---|---|
+| `app_user_role` | `user_id` FK→app_user (cascade), `role_code` text CHECK in (`administrator`,`chairman`,`author_leader`), `pos_code` text not null default `''`, PK(user_id, role_code, pos_code) | one row per user+role+scope; `pos_code = ''` = global (administrator); no FK on `pos_code` (`''` is not a pos row); roles are a hardcoded enum in `api/src/auth.rs::Role`, not a lookup table (`role` is a reserved word in PostgreSQL) |
+| `app_user_role_category` | `user_id`, `role_code` (must be `author_leader`), `pos_code`, `category_code`, PK(all), FK→app_user_role (cascade), FK(pos_code, category_code)→pos_category | explicit category list of an author-leader assignment; **no rows = no categories** |
+
 ### Endpoint ↔ table map
 
 | Endpoint(s) | Tables |
 |---|---|
 | `GET /api/terminovnik`, `GET /api/timeline`, `GET /api/podklady/...` | pos, round, pos_round_category, round_category_submission_info |
 | `GET /api/enum/{schema}` | the 5 lookup tables (whitelisted) |
-| `GET/POST/DELETE /api/document/...` | round_document_submission, pos_round_category, pos, pos_category, round_category_submission_info + part/type lookups |
-| `GET/POST /api/round-info/...` | round_category_submission_info, pos_round_category |
-| `POST /api/login`, `GET /api/me` | app_user |
+| `GET/POST/DELETE /api/document/...` (POST/DELETE role-guarded) | round_document_submission, pos_round_category, pos, pos_category, round_category_submission_info + part/type lookups; guard reads app_user + app_user_role(+_category) |
+| `GET/POST /api/round-info/...` (POST admin-only) | round_category_submission_info, pos_round_category; guard reads app_user + app_user_role |
+| `POST /api/login`, `GET /api/me` | app_user (+ app_user_role on authenticated requests) |
 
 ## 4. Conventions
 
