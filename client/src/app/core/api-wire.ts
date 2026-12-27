@@ -36,12 +36,22 @@ export function buildSubmitFormData(entries: SubmitEntry[]): FormData {
   return fd;
 }
 
-/** Formats an HttpErrorResponse like the legacy `res.status + ' ' + await res.text()`. */
+/**
+ * Formats an HttpErrorResponse as `status + ' ' + message`. Error bodies are JSON
+ * `{"code","message"}` (ADR-003); a plain-text body is used as-is, and a missing
+ * body falls back to the bare status.
+ */
 export function apiErrorMessage(err: unknown): string {
   if (typeof err === 'object' && err !== null && 'status' in err) {
     const e = err as { status: number; error?: unknown };
-    const body = typeof e.error === 'string' ? e.error : '';
-    return body ? `${e.status} ${body}` : `${e.status}`;
+    const body = e.error;
+    const message =
+      typeof body === 'string'
+        ? body
+        : body !== null && typeof body === 'object' && 'message' in body
+          ? String((body as { message: unknown }).message)
+          : '';
+    return message ? `${e.status} ${message}` : `${e.status}`;
   }
   return String(err);
 }

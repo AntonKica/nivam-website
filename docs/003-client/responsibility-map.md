@@ -15,7 +15,7 @@ removed app (provenance of the ported behavior).
 | `pure.ts` | DOM-free logic (filename regex/parsing, validation, name generation, date formatting, timeline bucketing); guarded by `pure.spec.ts` |
 | `api.models.ts` | wire types for every `/api` route, mirroring the serde structs in `api/src/*.rs`; shapes shared with `pure.ts` extend its interfaces |
 | `api.service.ts` | `ApiService` (`providedIn: 'root'`, `HttpClient`) — one typed method per endpoint in `api/src/app.rs::build_app`; relative `/api` URLs, path params URI-encoded; session cookie sent automatically (same origin); re-exports the pure helpers |
-| `api-wire.ts` | pure, Angular-free wire helpers: `buildSubmitFormData` (multipart: one `files` field per entry + single `metadata` JSON array with `file_index`) and `apiErrorMessage` (`status + ' ' + body`); guarded by `api-wire.spec.ts` |
+| `api-wire.ts` | pure, Angular-free wire helpers: `buildSubmitFormData` (multipart: one `files` field per entry + single `metadata` JSON array with `file_index`) and `apiErrorMessage` (`status + ' ' + message` from the ADR-003 JSON error body); guarded by `api-wire.spec.ts` |
 
 `ng serve` proxies `/api` → `127.0.0.1:3000` (`client/proxy.conf.json`, wired in
 `angular.json` serve options). `npm test` runs the vitest specs (`src/**/*.spec.ts`).

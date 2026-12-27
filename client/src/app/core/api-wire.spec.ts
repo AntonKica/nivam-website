@@ -67,7 +67,19 @@ describe('apiErrorMessage', () => {
     );
   });
 
-  it('falls back to the bare status when the body is not a string', () => {
+  it('reads message from the ADR-003 JSON error body {code, message}', () => {
+    expect(
+      apiErrorMessage({
+        status: 409,
+        error: { code: 'conflict', message: 'document already submitted' },
+      }),
+    ).toBe('409 document already submitted');
+    expect(
+      apiErrorMessage({ status: 404, error: { code: 'not_found', message: 'unknown pos' } }),
+    ).toBe('404 unknown pos');
+  });
+
+  it('falls back to the bare status when the body carries no message', () => {
     expect(apiErrorMessage({ status: 500, error: {} })).toBe('500');
     expect(apiErrorMessage({ status: 401 })).toBe('401');
   });
