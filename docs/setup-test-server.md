@@ -37,7 +37,7 @@ sudo -u nivam-test git clone git@codeberg.org:<you>/nivam-website.git /srv/nivam
 - `app` — git clone (source)
 - `data/test` — `DOCUMENT_DIR` (uploaded files), backed up separately from the DB
 - `build/api` — `CARGO_TARGET_DIR` for the release binary
-- `build/client` — nginx web root (rsync of `client/dist`)
+- `build/client` — nginx web root (rsync of `client/dist-ng/browser`)
 
 ## 4. PostgreSQL
 
@@ -130,21 +130,19 @@ server {
     }
 
     # block dotfiles (.git, .env, ...) — first regex wins, so keep this above
-    # the SPA fallback locations below
+    # the SPA fallback below
     location ~ /\. {
        deny all;
        access_log off;
        log_not_found off;
     }
 
-    # SPA fallbacks (mirror client/vite.config.js); 2-segment rule must come
-    # first because the first matching regex wins; `location =` beats regexes
-    location / { try_files $uri $uri/ /terminovnik.html; }
-    location = /timeline { try_files $uri /timeline.html; }
-    location ~ ^/podklady/[^/]+/[^/]+$ { try_files $uri /podklady_round.html; }
-    location ~ ^/podklady/ { try_files $uri /podklady.html; }
-    location ~ ^/documents/[^/]+/[^/]+$ { try_files $uri /documents_round.html; }
-    location ~ ^/documents/ { try_files $uri /documents.html; }
+    # SPA fallback (Angular): real files (JS/CSS/favicon) are served as-is, every
+    # other path falls back to index.html and the Angular router takes over
+    # (routes: /, /terminovnik, /podklady/…, /documents/…, /timeline)
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
 }
 ```
 

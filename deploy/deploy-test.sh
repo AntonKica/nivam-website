@@ -37,10 +37,10 @@ fi
 [ -f "$BIN" ] && cp "$BIN" "$BIN.bak"
 
 # clean build, then build api + client
-rm -rf "$BUILD/api" "$BUILD/client" client/dist
+rm -rf "$BUILD/api" "$BUILD/client" client/dist-ng
 mkdir -p "$BUILD/api" "$BUILD/client"
 (cd api && CARGO_TARGET_DIR="$BUILD/api" cargo build --release)
-(cd client && npm ci && npm run build && rsync -a dist/ "$BUILD/client/")
+(cd client && npm ci && npm run build && rsync -a dist-ng/browser/ "$BUILD/client/")
 
 sudo systemctl restart nivam-api-test
 trap - EXIT   # service is back up; only health checks remain

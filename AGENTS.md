@@ -10,7 +10,7 @@ document submissions, timelines.
 | Component | Tech | Notes |
 |---|---|---|
 | `api/` | Rust, axum 0.8, sqlx (Postgres), utoipa | single binary; runtime-checked SQL; see `docs/001-api-main/` |
-| `client/` | Angular 22 app (`src/`) + legacy vite+alpinejs (`legacy/`) | `client/dist` (legacy build) is the nginx web root until cutover; Angular builds to `client/dist-ng` |
+| `client/` | Angular 22 app (`src/`, `angular.json`) | `npm run build` → `client/dist-ng/browser`, the nginx web root |
 | `api/migrations/` | SQL (sqlx-cli) | schema source of truth; see `docs/schema.md` |
 | `enums/` | CSV seed files | loaded by `make db-seed` |
 | `data/` | `DOCUMENT_DIR` | uploaded competition documents (backed up separately from DB) |
@@ -22,7 +22,7 @@ document submissions, timelines.
 ├── AGENTS.md            this file
 ├── Makefile             db-*, api, client targets
 ├── api/                 Rust API (src/main.rs thin binary + src/lib.rs modules, migrations/, Cargo.toml — ADR-002)
-├── client/              Angular app (src/) + legacy Alpine site (legacy/, vite); dist = nginx web root
+├── client/              Angular 22 app (src/, angular.json); build → dist-ng/browser = nginx web root
 ├── data/                uploaded documents (DOCUMENT_DIR)
 ├── docs/                architecture.md, schema.md, NNN-feature/, adr/, setup-test-server.md
 ├── deploy/              deploy-test.sh
@@ -45,26 +45,23 @@ document submissions, timelines.
 
 ### Client (`client/`)
 
-- `client/` is an **Angular 22 workspace** (standalone components, zoneless; `src/`,
-  `angular.json`). The previous vite + alpinejs + htmx app is transitional and lives in
-  `client/legacy/` until every page is ported; it still builds to `client/dist` (the
-  nginx web root), so deploy is unchanged until cutover. Angular builds separately:
-  `npm run build:ng` → `client/dist-ng`.
-- Prettier is configured for the Angular code only: `.prettierrc` + `format` /
-  `format:check` scripts scoped to `src/` and `test/` (`legacy/` excluded) — user
+- `client/` is the **Angular 22 workspace** (standalone components, zoneless; `src/`,
+  `angular.json`); `npm run build` → `client/dist-ng/browser`, the nginx web root. The
+  vite + alpinejs + htmx app was removed at cutover (2026-12-27); all 6 pages are
+  routed components in `src/app/<page>/` (see `docs/003-client/`).
+- Prettier: `.prettierrc` + `format` / `format:check` scripts scoped to `src/` — user
   decision 2026-12-26; this overrides the earlier "no formatter without ADR" rule for
   those paths only.
 - Pure DOM-free logic (filename regex/parsing, validation, name generation, date
-  formatting, timeline bucketing) lives in `client/src/app/core/pure.ts` (ported
-  from `legacy/src/pure.js`); vitest covers both (`npm test`: `test/` for the
-  legacy app, `src/**/*.spec.ts` for Angular).
+  formatting, timeline bucketing) lives in `client/src/app/core/pure.ts` (ported from
+  the removed vite app); vitest covers it via `src/**/*.spec.ts` (`npm test`).
 - Typed API client for all `/api` routes: `client/src/app/core/api.service.ts`
   (`HttpClient`, provided via `provideHttpClient(withFetch())` in `app.config.ts`)
   with wire types in `api.models.ts` and pure wire-format helpers in `api-wire.ts`
   (re-exported by the service). `ng serve` proxies `/api` → `127.0.0.1:3000` via
-  `client/proxy.conf.json`, mirroring the legacy vite dev proxy. Pages are ported as
-  routed standalone components in `client/src/app/<page>/` (view-model logic kept in
-  pure sibling modules + vitest specs; terminovnik first, routes in `app.routes.ts`).
+  `client/proxy.conf.json`. Pages are routed standalone components in
+  `client/src/app/<page>/` (view-model logic in pure sibling modules + vitest specs;
+  routes in `app.routes.ts`).
 
 ### Docs stay in sync
 
@@ -108,13 +105,12 @@ make test-api                   # characterization tests; each test gets a fresh
 # run
 make api                        # cargo run, DATABASE_URL + DOCUMENT_DIR set
 make api-watch                  # cargo watch -x run
-make client                     # legacy vite dev server (Alpine app in client/legacy)
+make client                     # ng serve (Angular app in client/)
 cd client
-npm start                       # ng serve (Angular app)
-npm run build:ng                # Angular build -> client/dist-ng
-npm run build                   # legacy vite build -> client/dist (deploy path until cutover)
-npm test                        # vitest: test/ (legacy) + src/**/*.spec.ts (Angular)
-npm run format:check            # prettier check (src/ and test/ only)
+npm start                       # ng serve (proxies /api -> 127.0.0.1:3000 via proxy.conf.json)
+npm run build                   # Angular build -> client/dist-ng/browser (nginx web root)
+npm test                        # vitest: src/**/*.spec.ts
+npm run format:check            # prettier check (src/ only)
 ```
 
 API env vars (all optional, defaults in `api/src/main.rs` `main()`):

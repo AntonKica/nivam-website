@@ -17,7 +17,7 @@ document submissions, timelines. Two deployable pieces: a Rust API binary and a 
 | Component | Tech | Role |
 |---|---|---|
 | `api/` | axum 0.8 single binary, sqlx runtime-checked SQL, utoipa + Swagger UI | REST API on `API_BIND` (default `127.0.0.1:3000`) |
-| `client/` | vite build of static HTML pages + alpinejs + htmx → `client/dist` | SPA served by nginx |
+| `client/` | Angular 22 app (`src/`) → `client/dist-ng/browser` | SPA served by nginx |
 | PostgreSQL | localhost only | all relational data (`docs/schema.md`) |
 | `DOCUMENT_DIR` | filesystem, e.g. `/srv/nivam/data/test` | uploaded competition documents, layout `{pos}/{round}/{category}/{filename}` |
 | nginx | reverse proxy + static root + TLS (certbot) | see `docs/setup-test-server.md` |
@@ -38,13 +38,11 @@ browser ──https──> nginx :443 (root=/srv/nivam/build/client, client_max_
                               └────> DOCUMENT_DIR (file writes on submit)
 ```
 
-nginx SPA fallbacks (mirror `client/vite.config.js`, 2-segment rule first):
-`/`, `/terminovnik` → terminovnik.html; `/timeline` → timeline.html;
-`/podklady/{p}/{r}` → podklady_round.html, `/podklady/{p}/{r}/{c}` → podklady.html;
-same for `/documents/...`. Dotfiles denied.
+nginx SPA fallback: `try_files $uri $uri/ /index.html` — real assets are served as-is,
+every other path loads the Angular bundle and the router takes over. Dotfiles denied.
 
-**Local dev:** `make client` (vite :5173, proxies `/api` → `http://127.0.0.1:3000`, same SPA
-fallbacks) + `make api` (binary on `API_BIND`).
+**Local dev:** `make client` (`ng serve`, proxies `/api` → `http://127.0.0.1:3000` via
+`client/proxy.conf.json`) + `make api` (binary on `API_BIND`).
 
 ## 4. Auth flow
 
@@ -87,7 +85,7 @@ binary + `.bak`), `build/client` (nginx web root), `data/test` (`DOCUMENT_DIR`),
 `deploy/deploy-test.sh` sequence: `git pull` → **stop** `nivam-api-test` (old binary never runs
 against half-migrated schema; trap restarts it on failure) → `sqlx migrate run` (every deploy;
 `--seed` flag for first deploy only) → keep previous binary as `.bak` → clean release build of api
-+ client build → rsync `client/dist` → restart → health checks (`systemctl is-active`,
++ client build → rsync `client/dist-ng/browser` → restart → health checks (`systemctl is-active`,
 `curl 127.0.0.1:3000/api/health`, `curl https://test.nivam-ulohy.online/api/health`).
 Rollback: restore `.bak` binary + restart, or `git checkout <prev-sha>` + rerun.
 Provisioning details: `docs/setup-test-server.md`.
@@ -125,5 +123,5 @@ Provisioning details: `docs/setup-test-server.md`.
   `api/src/main.rs`; superseded by the module layout in ADR-002
   (`api/src/`: `main.rs` binary + `lib.rs` + `app/auth/util/terminovnik/podklady/enums/documents/round_info/timeline.rs`).
 - `docs/002-api-tests/` — test harness.
-- `docs/003-client/` — client responsibility map (`client/src/main.js` Alpine components,
-  HTML pages, vite/nginx routing).
+- `docs/003-client/` — client responsibility map (Angular app: core layer, routed
+  pages, nginx SPA fallback).

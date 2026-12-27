@@ -39,7 +39,7 @@ api-watch:
 	cd api && DATABASE_URL=$(DATABASE_URL) DOCUMENT_DIR=../data/pos-documents cargo watch -x run
 
 client:
-	cd client && npm run dev
+	cd client && npm start
 
 # One-time prereq for `make test-api`: #[sqlx::test] creates a fresh database per
 # test, so the DATABASE_URL user needs CREATEDB (run as the postgres superuser).

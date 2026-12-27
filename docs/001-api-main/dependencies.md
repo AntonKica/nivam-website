@@ -28,5 +28,5 @@ are pinned in `api/Cargo.lock`. Line references point to the pre-split `api/src/
   compile time. Migrations run separately via `sqlx migrate` (see `Makefile` `db-migrate`).
 - **Transitive heavy deps** come from these: `libsqlite3-sys` (via sqlx build), `argon2`'s
   `password-hash`, tokio's full runtime.
-- **Client** (`client/package.json`) uses vite + alpinejs + htmx only — no lint/format tooling
-  configured there yet.
+- **Client** (`client/package.json`) is an Angular 22 workspace with prettier + vitest dev
+  tooling; the previous vite + alpinejs + htmx app was removed at cutover (2026-12-27).
