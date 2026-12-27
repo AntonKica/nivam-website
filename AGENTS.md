@@ -169,6 +169,13 @@ Living docs reference **module paths** (`api/src/auth.rs`), never line numbers.
 
 Each feature is developed on its own branch and merged into `main`.
 
+**Branch & release model**: long-lived branches `main` (development), `test` and `prod`
+(what is deployed to the test/prod servers). Releases into an environment are
+controlled by **tags**, not branch heads: `test-YYYYMMDD-N` deploys to the test server,
+`prod-vX.Y.Z` to prod. Deploy scripts check out the newest tag of their environment
+(or an explicitly given tag) instead of pulling a branch. Rollback = check out the
+previous tag.
+
 Per task:
 
 1. **Branch** — before anything else, create a feature branch from current `main`:
@@ -190,7 +197,9 @@ Per task:
 7. **Approve & merge** — user approves; rebase the branch onto the latest `main`
    (keeps history linear; every branch commit is buildable on its own per §7, so the
    rebase + merge is always safe), merge into `main`, delete the branch. Never push
-   unless explicitly asked.
+   unless explicitly asked. To release: merge `main` into `test` and tag
+   `test-YYYYMMDD-N` (deploy to test server); for prod, merge `test` into `prod` and tag
+   `prod-vX.Y.Z`.
 
 Interaction loop per task: branch → task described → solution proposed → review →
 resolve → implement → verify → approve → merge → next task.
@@ -223,7 +232,8 @@ resolve → implement → verify → approve → merge → next task.
 
 ## 8. Deploy
 
-Test server `test.nivam-ulohy.online`: `deploy/deploy-test.sh` (rsync + systemd restart of
-`nivam-api-test`). Provisioning: `docs/setup-test-server.md`. Prod (`nivam-ulohy.online`) runs
-on a **separate machine** — its own service/env/database, never reuse the test `SESSION_SECRET`
-or database.
+Test server `test.nivam-ulohy.online`: `deploy/deploy-test.sh` checks out the newest `test-*`
+tag (or the tag passed as an argument) instead of pulling a branch, then rsyncs + restarts
+`nivam-api-test`. Provisioning: `docs/setup-test-server.md`. Prod (`nivam-ulohy.online`) runs
+on a **separate machine** — its own service/env/database, deployed the same way from `prod-*`
+tags; never reuse the test `SESSION_SECRET` or database.
