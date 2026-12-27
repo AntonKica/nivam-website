@@ -224,5 +224,6 @@ resolve → implement → verify → approve → merge → next task.
 ## 8. Deploy
 
 Test server `test.nivam-ulohy.online`: `deploy/deploy-test.sh` (rsync + systemd restart of
-`nivam-api-test`). Provisioning: `docs/setup-test-server.md`. Prod runs on the same device —
-separate service/env, never reuse the test `SESSION_SECRET` or database.
+`nivam-api-test`). Provisioning: `docs/setup-test-server.md`. Prod (`nivam-ulohy.online`) runs
+on a **separate machine** — its own service/env/database, never reuse the test `SESSION_SECRET`
+or database.

@@ -1,7 +1,7 @@
 # One-time setup: test server (Arch Linux)
 
-Target: `test.nivam-ulohy.online` on a fresh Arch box. A prod instance can later
-run on the same device — see "Test vs prod on one device" at the bottom.
+Target: `test.nivam-ulohy.online` on a fresh Arch box. Prod (`nivam-ulohy.online`) runs on a
+separate machine provisioned the same way — see "Test and prod environments" at the bottom.
 
 Prereqs: root/sudo access, DNS `A` and `AAAA` records for `test.nivam-ulohy.online`
 pointing at the server's IPv4/IPv6, ports 22/80/443 open on both stacks.
@@ -258,9 +258,10 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now nivam-backup.timer
 ```
 
-## Test vs prod on one device
+## Test and prod environments
 
-Everything is duplicated per environment; only the port and names differ:
+Prod runs on a **separate machine**, provisioned with the same steps as above; only the
+names/values differ:
 
 | | test | prod |
 |---|---|---|

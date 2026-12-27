@@ -117,7 +117,7 @@ session store. Write-route handlers guard via `is_admin()` / `can_manage_documen
 
 | | Local dev | Test server | Prod |
 |---|---|---|---|
-| Host | dev machine | `test.nivam-ulohy.online` | same device |
+| Host | dev machine | `test.nivam-ulohy.online` | separate machine (`nivam-ulohy.online`) |
 | API bind | `127.0.0.1:3000` (env `API_BIND`) | `127.0.0.1:3000` | `127.0.0.1:3001` |
 | Config | env vars / Makefile defaults | `/etc/nivam/api-test.env` (mode 640, root:nivam-test) | separate env file |
 | DB | `nivam_website_local` | `nivam_website_test` | separate database |

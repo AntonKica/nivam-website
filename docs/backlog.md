@@ -36,25 +36,33 @@ history + `docs/adr/` (ADR-001/002/003/004) + `docs/architecture.md`.
   (restore originals on failure), then remove the lock. For now the write-before-commit
   order in `api/src/documents.rs::document_submit` keeps disk and DB consistent; a crash
   mid-batch can leave orphan files, which a retry overwrites (the row was never committed).
-- **Prod environment setup** (`nivam-ulohy.online` — same device as test, AGENTS.md §8):
+- **Prod environment setup** (`nivam-ulohy.online` — **separate machine** from test):
   prepare the production environment, evaluate hardware requirements, verify backup and
-  restore (this time test → prod), and set up checks for handling production downtime.
-  Checklist / open questions when this becomes a task:
-  - Isolation from test: separate database, `/etc/nivam/api-prod.env` with its own
-    `SESSION_SECRET` (never reuse the test one), systemd unit `nivam-api-prod` on port
-    3001, own `DOCUMENT_DIR`, nginx vhost + TLS cert for the prod domain, deploy script
-    separate from `deploy/deploy-test.sh` (pattern: `docs/setup-test-server.md`).
-  - Hardware: CPU/RAM headroom for API + Postgres + nginx shared with test on one device; disk
-    sizing for Postgres data + `DOCUMENT_DIR` growth (documents accumulate per volume and
-    year) + backup storage; measure current usage on test first.
-  - Backups: prod `pg_dump` + `DOCUMENT_DIR` tar on their own schedule (test has the daily
-    script, §10 of the setup doc), stored off-device; restore drill — restore a backup into
-    a scratch DB, verify row counts + `/api/health` + login, record RTO/RPO.
+  restore, and set up checks for handling production downtime. Decisions already made:
+  prod is its own machine; the prod database is bootstrapped with a `pg_dump` **from the
+  test database**, and "verify" means a correct restore of the test database into the
+  production database. Remaining details are revisited when the task is solved. Scope:
+  - Provisioning: mirror `docs/setup-test-server.md` on the prod machine — dedicated
+    `nivam-prod` user, SSH-key-only auth (no password login), sudo whitelist limited to
+    stop/restart of `nivam-api-prod`, own database, `/etc/nivam/api-prod.env` (mode 640,
+    root:nivam-prod) with its own `SESSION_SECRET` — never reuse the test one — systemd
+    unit, own `DOCUMENT_DIR`, nginx vhost + TLS cert for `nivam-ulohy.online`, deploy
+    script separate from `deploy/deploy-test.sh`. Firewall: 22 + 443 only; Postgres
+    localhost-only.
+  - Hardware: size the dedicated machine — CPU/RAM for API + Postgres + nginx, disk for
+    Postgres data + `DOCUMENT_DIR` growth (documents accumulate per volume and year) +
+    backup storage; measure current usage on test first.
+  - Bootstrap + restore verification: `pg_dump` from the test DB restored into the prod
+    DB; verify correctness (per-table row counts, `/api/health`, login, sample document
+    list / timeline), then grant the administrator role manually (ADR-004). Thereafter:
+    prod `pg_dump` + `DOCUMENT_DIR` tar on their own schedule stored off-machine, with
+    periodic restore drills; record RTO/RPO in the prod setup doc.
   - Downtime: planned deploy downtime (service stop during migrate/build, like the test
     deploy) + rollback (`.bak` binary or previous git sha), post-deploy health checks,
-    optional nginx maintenance page during deploys; monitoring/alerting decision — none
-    exists today (e.g. cron `curl /api/health` + mail) and who gets alerted.
-  - Data start: fresh prod DB + seeds + first admin user + manual administrator grant
-    (ADR-004, see setup doc), or `pg_dump` migrated from test excluding `app_user`? Decide.
-  - Access: ssh key list, deploy key, env-file permissions (640 root:prod-user), Postgres
-    localhost-only, firewall rules.
+    optional nginx maintenance page during deploys; monitoring/alerting does not exist yet —
+    decide (e.g. cron `curl /api/health` + mail) and who is alerted.
+  - Access list: the explicit, documented enumeration of principals allowed on the prod
+    machine — named admins' personal SSH pubkeys (key auth only, no shared accounts), the
+    read-only CodeBerg deploy key under `nivam-prod`, sudo limited to the service
+    stop/restart commands, env file root-owned 640. Record owner + key fingerprint + date
+    per entry in the prod setup doc; review on every personnel change.
