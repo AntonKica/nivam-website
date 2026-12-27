@@ -6,7 +6,23 @@ history + `docs/adr/` (ADR-001/002/003) + `docs/architecture.md`.
 
 - **Role model**: admin / chairman / author-leader was designed (deleted
   `model_definition.rs`) but never enforced; `AuthUser` in `api/src/auth.rs` carries only
-  `id`. Needs an ADR when implemented.
+  `id`. Needs an ADR when implemented. Blocks the CSV import item below.
+- **CSV import**: two viable options, to be refined per import target (depends on the
+  role model for gating):
+  - *Option 0 — ops-side*: script / `examples/` binary + `psql \copy` (like
+    `make db-seed`). Best for one-off loads (initial user list — organisers are stable,
+    their data is not maintained by this app).
+  - *Option 1 — in-app, role-gated*: client parses CSV (pure helper in
+    `client/src/app/core/pure.ts`, vitest-covered; xlsx converted offline) → editable
+    preview grid with local format checks (on blur/submit, never per keystroke) → one
+    JSON POST → API validates all rows (pure fn, no DB), 422 with per-row
+    `{row, field, message}` on any invalid row, else inserts in a single transaction
+    (unique violations → 409). All-or-nothing; per-row errors mapped back onto grid rows.
+    Best for the recurring annual import (e.g. competition dates → `pos_round_category`).
+  - CSV-only in-app. Passwords never come from CSV. Client validation is advisory only;
+    the API is the single authoritative validator (no duplicated semantic rules).
+  - Deferred, separate feature: user contacts (mail/phone/address) — schema + import,
+    read-only in-app, data owned externally.
 - **i18n (client-side resolution)**: localized text is resolved in the Angular client
   (message catalog keyed by locale, Slovak default); the server stays locale-neutral —
   error `code`s instead of prose (ADR-003), ISO dates instead of sk-SK-formatted
