@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select username, last_logged_in from app_user where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "username",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "last_logged_in",
+        "type_info": "Timestamp"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "9fcb6f33a06a80965e177b71363da68c6346362bc584fd425405c271d3081319"
+}

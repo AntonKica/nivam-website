@@ -6,7 +6,7 @@ use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
 use crate::app::AppState;
-use crate::auth::AuthUser;
+use crate::auth::AppUser;
 use crate::error::{ApiError, ApiJson, ErrorBody};
 use crate::terminovnik::Submission;
 use crate::util::{fmt_date, fmt_ts};
@@ -91,6 +91,7 @@ pub async fn round_info_get(
     responses(
         (status = 200, description = "Created/updated row", body = RoundInfoResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Not an administrator", body = ErrorBody),
         (status = 404, description = "No pos_round_category entry", body = ErrorBody),
         (status = 422, description = "Invalid payload", body = ErrorBody),
         (status = 500, description = "Database error", body = ErrorBody)
@@ -98,10 +99,17 @@ pub async fn round_info_get(
 )]
 pub async fn round_info_update(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AppUser,
     Path((pos_category, round_code, category_code)): Path<(String, String, String)>,
     ApiJson(payload): ApiJson<RoundInfoUpdate>,
 ) -> Result<Json<RoundInfoResponse>, ApiError> {
+    // received_on is set automatically on document submit; overriding round-info
+    // (incl. distributed_on) is admin-only (ADR-004)
+    if !auth.is_admin() {
+        return Err(ApiError::forbidden(
+            "only administrator may update round info",
+        ));
+    }
     let row = sqlx::query_as!(
         Submission,
         "insert into round_category_submission_info \

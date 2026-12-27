@@ -16,7 +16,7 @@ pub struct ErrorBody {
 }
 
 /// Unified handler error (ADR-003): handlers return `Result<T, ApiError>` and the
-/// `AuthUser` extractor rejects with `ApiError`, so no bare `StatusCode` remains.
+/// `AppUser` extractor rejects with `ApiError`, so no bare `StatusCode` remains.
 #[derive(Debug)]
 pub struct ApiError {
     pub status: StatusCode,
@@ -37,6 +37,9 @@ impl ApiError {
     }
     pub fn unauthorized() -> Self {
         Self::new(StatusCode::UNAUTHORIZED, "unauthorized", "unauthorized")
+    }
+    pub fn forbidden(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::FORBIDDEN, "forbidden", message)
     }
     pub fn not_found(message: impl Into<String>) -> Self {
         Self::new(StatusCode::NOT_FOUND, "not_found", message)

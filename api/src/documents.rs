@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::postgres::PgPool;
 
 use crate::app::AppState;
-use crate::auth::AuthUser;
+use crate::auth::AppUser;
 use crate::enums::code_exists;
 use crate::error::{ApiError, ApiJson, ErrorBody};
 use crate::util::{document_name, fmt_ts, school_year_yy, valid_ext};
@@ -154,10 +154,16 @@ pub async fn document_list(
 )]
 pub async fn document_submit(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AppUser,
     Path((pos_code, pos_round, pos_category)): Path<(String, String, String)>,
     mut mp: Multipart,
 ) -> Result<(StatusCode, Json<SubmitResponse>), ApiError> {
+    // role guard first: 403 even for a nonexistent prc (ADR-004)
+    if !auth.can_manage_documents(&pos_code, &pos_category) {
+        return Err(ApiError::forbidden(
+            "role not allowed to manage documents of this pos/category",
+        ));
+    }
     if !prc_exists(&state.pool, &pos_code, &pos_round, &pos_category).await? {
         return Err(ApiError::not_found("no pos_round_category entry"));
     }
@@ -360,6 +366,7 @@ async fn remove_written(written: &[std::path::PathBuf]) {
         (status = 200, description = "Row deleted"),
         (status = 400, description = "No submission info row to update", body = ErrorBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Logged in but role insufficient for this pos/category", body = ErrorBody),
         (status = 404, description = "No matching row", body = ErrorBody),
         (status = 422, description = "Invalid payload", body = ErrorBody),
         (status = 500, description = "Database error", body = ErrorBody)
@@ -367,10 +374,16 @@ async fn remove_written(written: &[std::path::PathBuf]) {
 )]
 pub async fn document_delete(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AppUser,
     Path((pos_code, pos_round, pos_category)): Path<(String, String, String)>,
     ApiJson(payload): ApiJson<DocumentDelete>,
 ) -> Result<StatusCode, ApiError> {
+    // role guard first: 403 even for a nonexistent row (ADR-004)
+    if !auth.can_manage_documents(&pos_code, &pos_category) {
+        return Err(ApiError::forbidden(
+            "role not allowed to manage documents of this pos/category",
+        ));
+    }
     let mut tx = state.pool.begin().await?;
     let res = sqlx::query!(
         "delete from round_document_submission \

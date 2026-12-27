@@ -5,8 +5,9 @@ use axum::{
     response::Json,
 };
 use axum_extra::extract::cookie::{Cookie, Key, SameSite, SignedCookieJar};
-use chrono::Utc;
+use chrono::{NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sqlx::postgres::PgPool;
 
 use crate::app::AppState;
 use crate::error::{ApiError, ApiJson, ErrorBody};
@@ -102,8 +103,118 @@ pub async fn logout(jar: SignedCookieJar) -> SignedCookieJar {
     jar.remove(Cookie::build((SESSION_COOKIE, "")).path("/").build())
 }
 
-pub struct AuthUser {
+/// Hardcoded role enum (ADR-004), stored as `role_code` text in `app_user_role`.
+/// `role` is a reserved word in PostgreSQL, so there is no role lookup table —
+/// the CHECK constraint in migration 0004 mirrors these values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    Administrator,
+    Chairman,
+    AuthorLeader,
+}
+
+impl Role {
+    fn from_code(code: &str) -> Option<Self> {
+        match code {
+            "administrator" => Some(Role::Administrator),
+            "chairman" => Some(Role::Chairman),
+            "author_leader" => Some(Role::AuthorLeader),
+            _ => None,
+        }
+    }
+}
+
+/// One row of `app_user_role`: a role with its pos scope (`''` = global, administrator).
+#[derive(Clone, Debug)]
+pub struct RoleAssignment {
+    pub role: Role,
+    /// `''` = global scope (administrator); otherwise a pos code.
+    pub pos_code: String,
+}
+
+/// Authenticated user with roles resolved from the DB on every request (ADR-004):
+/// grants/revocations apply immediately, roles are not stored in the session cookie.
+/// `password_hash` never leaves this module.
+pub struct AppUser {
     pub id: i32,
+    pub username: String,
+    pub last_logged_in: Option<NaiveDateTime>,
+    pub roles: Vec<RoleAssignment>,
+    /// `(pos_code, category_code)` pairs the user leads (rows of `app_user_role_category`);
+    /// an author-leader with an empty list leads no category.
+    pub leader_categories: Vec<(String, String)>,
+}
+
+impl AppUser {
+    pub fn is_admin(&self) -> bool {
+        self.roles.iter().any(|r| r.role == Role::Administrator)
+    }
+
+    /// Admin or chairman of this pos.
+    pub fn can_chair(&self, pos_code: &str) -> bool {
+        self.is_admin()
+            || self
+                .roles
+                .iter()
+                .any(|r| r.role == Role::Chairman && r.pos_code == pos_code)
+    }
+
+    /// Author-leader of this exact category (explicit list; empty = none).
+    pub fn can_lead(&self, pos_code: &str, category_code: &str) -> bool {
+        self.leader_categories
+            .iter()
+            .any(|(p, c)| p == pos_code && c == category_code)
+    }
+
+    /// May submit/delete documents of this pos/category:
+    /// admin, chairman of the pos, or author-leader of the category.
+    pub fn can_manage_documents(&self, pos_code: &str, category_code: &str) -> bool {
+        self.can_chair(pos_code) || self.can_lead(pos_code, category_code)
+    }
+}
+
+/// Load the user row + role assignments; 401 if the user no longer exists.
+async fn resolve_app_user(id: i32, pool: &PgPool) -> Result<AppUser, ApiError> {
+    let user = sqlx::query!(
+        "select username, last_logged_in from app_user where id = $1",
+        id
+    )
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(ApiError::unauthorized)?;
+    let role_rows = sqlx::query!(
+        "select role_code, pos_code from app_user_role where user_id = $1 order by role_code, pos_code",
+        id
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut roles = Vec::with_capacity(role_rows.len());
+    for r in role_rows {
+        let role = Role::from_code(&r.role_code)
+            .ok_or_else(|| ApiError::internal("unknown role_code in app_user_role"))?;
+        roles.push(RoleAssignment {
+            role,
+            pos_code: r.pos_code,
+        });
+    }
+    let cat_rows = sqlx::query!(
+        "select pos_code, category_code from app_user_role_category where user_id = $1 order by pos_code, category_code",
+        id
+    )
+    .fetch_all(pool)
+    .await?;
+    let leader_categories = cat_rows
+        .into_iter()
+        .map(|r| (r.pos_code, r.category_code))
+        .collect();
+    Ok(AppUser {
+        id,
+        username: user.username,
+        last_logged_in: user.last_logged_in,
+        roles,
+        leader_categories,
+    })
 }
 
 /// Parse the session cookie value `"<user_id>:<expiry_ts>"`; `None` if malformed
@@ -132,10 +243,11 @@ where
     parse_session_id(cookie.value())
 }
 
-impl<S> FromRequestParts<S> for AuthUser
+impl<S> FromRequestParts<S> for AppUser
 where
     S: Send + Sync,
     Key: FromRef<S>,
+    AppState: FromRef<S>,
 {
     type Rejection = ApiError;
 
@@ -145,7 +257,8 @@ where
             .map_err(|_| ApiError::internal("cookie jar error"))?;
         let cookie = jar.get(SESSION_COOKIE).ok_or_else(ApiError::unauthorized)?;
         let id = parse_session_id(cookie.value()).ok_or_else(ApiError::unauthorized)?;
-        Ok(AuthUser { id })
+        let pool = &AppState::from_ref(state).pool;
+        resolve_app_user(id, pool).await
     }
 }
 
@@ -163,15 +276,8 @@ pub struct MeResponse {
         (status = 500, description = "Database error", body = ErrorBody)
     )
 )]
-pub async fn me(
-    State(state): State<AppState>,
-    auth: AuthUser,
-) -> Result<Json<MeResponse>, ApiError> {
-    let row = sqlx::query!("select username from app_user where id = $1", auth.id)
-        .fetch_optional(&state.pool)
-        .await?
-        .ok_or_else(ApiError::unauthorized)?;
+pub async fn me(auth: AppUser) -> Result<Json<MeResponse>, ApiError> {
     Ok(Json(MeResponse {
-        username: row.username,
+        username: auth.username,
     }))
 }

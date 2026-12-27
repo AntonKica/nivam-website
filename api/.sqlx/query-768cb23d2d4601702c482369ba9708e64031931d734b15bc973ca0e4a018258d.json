@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select pos_code, category_code from app_user_role_category where user_id = $1 order by pos_code, category_code",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pos_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "category_code",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "768cb23d2d4601702c482369ba9708e64031931d734b15bc973ca0e4a018258d"
+}
