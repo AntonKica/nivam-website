@@ -62,7 +62,9 @@ document submissions, timelines.
   (`HttpClient`, provided via `provideHttpClient(withFetch())` in `app.config.ts`)
   with wire types in `api.models.ts` and pure wire-format helpers in `api-wire.ts`
   (re-exported by the service). `ng serve` proxies `/api` → `127.0.0.1:3000` via
-  `client/proxy.conf.json`, mirroring the legacy vite dev proxy.
+  `client/proxy.conf.json`, mirroring the legacy vite dev proxy. Pages are ported as
+  routed standalone components in `client/src/app/<page>/` (view-model logic kept in
+  pure sibling modules + vitest specs; terminovnik first, routes in `app.routes.ts`).
 
 ### Docs stay in sync
 

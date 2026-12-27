@@ -20,8 +20,21 @@ Pure logic is ported `legacy/src/pure.js` → `src/app/core/pure.ts` with vitest
 | `api-wire.ts` | pure, Angular-free wire helpers: `buildSubmitFormData` (exact legacy multipart: one `files` field per entry + single `metadata` JSON array with `file_index`) and `apiErrorMessage` (`status + ' ' + body`); guarded by `api-wire.spec.ts` |
 
 `ng serve` proxies `/api` → `127.0.0.1:3000` (`client/proxy.conf.json`, wired in
-`angular.json` serve options), mirroring the legacy vite dev proxy. Pages are ported
-next, as routed components consuming `ApiService` + `pure.ts`.
+`angular.json` serve options), mirroring the legacy vite dev proxy.
+
+## Angular pages (`client/src/app/<page>/`)
+
+Routed components consuming `ApiService` + pure view-model modules (zoneless signals,
+`@for`/`@if`). Shared base styles (ported from the duplicated legacy inline `<style>`
+blocks) live in `src/styles.css`. Routes in `src/app/app.routes.ts` mirror the legacy
+URL shapes.
+
+| Page (component) | Routes | Legacy source | Status |
+|---|---|---|---|
+| `terminovnik/` | `''`, `'terminovnik'` | `terminovnik.html` + Alpine `'terminovnik'` | DONE — view logic in `terminovnik-view.ts` (+spec, 8 tests); hardcoded "2026/2027" replaced by `schoolYearLabel(yyOf())`; links use `routerLink` to `/podklady/…` |
+| podklady detail / round overview | `/podklady/:pos/:round(/:cat)` | `podklady*.html` | next |
+| documents (per-category / per-round) | `/documents/:pos/:round(/:cat)` | `documents*.html` | pending |
+| timeline | `/timeline` | `timeline.html` | pending |
 
 ## Legacy app (`client/legacy/`)
 

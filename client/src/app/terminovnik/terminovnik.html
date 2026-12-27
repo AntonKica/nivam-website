@@ -1,0 +1,45 @@
+<h1>TERMÍNOVNÍK</h1>
+<h2>predmetových olympiád a súťaží v školskom roku {{ schoolYear }}</h2>
+
+@if (loading()) {
+  <p>Načítava sa…</p>
+}
+@if (error()) {
+  <p class="error">{{ error() }}</p>
+}
+@if (!loading() && !error()) {
+  <table>
+    <thead>
+      <tr>
+        <th class="name">Názov súťaže a kategória</th>
+        @for (r of rounds(); track r.code) {
+          <th>{{ r.label }}</th>
+        }
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rows(); track row.key) {
+        <tr [class.pos]="row.kind === 'pos'">
+          <td class="name">{{ row.kind === 'pos' ? row.title : row.label }}</td>
+          @for (cell of row.cells; track cell.round_code) {
+            <td class="date">
+              @if (row.kind === 'pos') {
+                <a class="whole-round" [routerLink]="['/podklady', row.pos_code, cell.round_code]"
+                  >zobraz celé kolo</a
+                >
+              } @else if (cell.href) {
+                <a
+                  [routerLink]="['/podklady', row.pos_code, cell.round_code, row.category_code]"
+                  [title]="cellTitle(cell)"
+                  >{{ cellLabel(cell) }}</a
+                >
+              } @else {
+                <span [title]="cellTitle(cell)">{{ cellLabel(cell) }}</span>
+              }
+            </td>
+          }
+        </tr>
+      }
+    </tbody>
+  </table>
+}
