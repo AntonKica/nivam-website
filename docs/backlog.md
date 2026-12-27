@@ -84,3 +84,14 @@ history + `docs/adr/` (ADR-001/002/003/004) + `docs/architecture.md`.
     API; the API version is visible via `/api/health`.
   - Tests: health response shape includes the new fields; client spec asserts the footer
     renders the identifier.
+- **Show who changed a row (UI)**: today only the change *date* is displayed —
+  `round_category_submission_info.updated_on` as "Posledná zmena" on the podklady page
+  (`client/src/app/podklady/podklady.html`), plus per-document `updated_on` in
+  `round_document_submission`. It would be useful to also show the *user* who made the
+  change. When solved: add `updated_by` (and possibly `received_by`) columns FK → `app_user`
+  on `round_category_submission_info` (new migration; existing rows NULL → display
+  fallback like a dash), set them from the `AppUser` already available in every write
+  handler (`api/src/documents.rs` submit/delete, `api/src/round_info.rs` round-info update,
+  ADR-004), extend the wire types + podklady/timeline UI to render the username. Decide
+  whether `round_document_submission` rows also get `updated_by` (they are rewritten on
+  every submit, so the info row may be sufficient).
