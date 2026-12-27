@@ -11,7 +11,7 @@ use argon2::{
     Argon2,
 };
 use axum::body::{to_bytes, Body};
-use axum::http::{HeaderMap, Request, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, Request, StatusCode};
 use axum::Router;
 use axum_extra::extract::cookie::Key;
 use chrono::Utc;
@@ -76,11 +76,16 @@ async fn seed(pool: &PgPool) {
 
 /// Build the real router in-process with an isolated DOCUMENT_DIR and a test cookie key.
 fn test_app(pool: PgPool) -> (Router, tempfile::TempDir) {
+    test_app_with_cors(pool, Vec::new())
+}
+
+fn test_app_with_cors(pool: PgPool, cors_origins: Vec<HeaderValue>) -> (Router, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let state = AppState {
         pool,
         document_dir: dir.path().to_path_buf(),
         cookie_key: Key::from(&[7u8; 64]),
+        cors_origins,
     };
     (build_app(state), dir)
 }
@@ -467,6 +472,30 @@ async fn document_submit_partial_fs_error_cleans_up(pool: PgPool) {
     let (status, _, json) = call(&app, get("/api/document/mo/dk/A")).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(json.as_array().unwrap().len(), 0);
+}
+
+/// CORS (backlog item 4): only configured origins receive CORS headers; anything
+/// else passes through without `Access-Control-Allow-Origin` (browser blocks it).
+#[sqlx::test(migrations = "./migrations")]
+async fn cors_only_configured_origins(pool: PgPool) {
+    let (app, _dir) = test_app_with_cors(pool, vec!["https://nivam.example".parse().unwrap()]);
+    // allowed origin -> ACAO echoed back
+    let mut req = get("/api/health");
+    req.headers_mut()
+        .insert("origin", "https://nivam.example".parse().unwrap());
+    let (status, headers, _) = call(&app, req).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        headers.get("access-control-allow-origin").unwrap(),
+        "https://nivam.example"
+    );
+    // unconfigured origin -> no CORS headers
+    let mut req = get("/api/health");
+    req.headers_mut()
+        .insert("origin", "https://evil.example".parse().unwrap());
+    let (status, headers, _) = call(&app, req).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(headers.get("access-control-allow-origin").is_none());
 }
 
 #[sqlx::test(migrations = "./migrations")]

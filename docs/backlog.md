@@ -46,6 +46,13 @@ architectural, gets an ADR in `docs/adr/`. Recorded during bootstrap Phase 2.
   retry overwrites (the row was never committed).
 - **CORS**: `CorsLayer::permissive()` in `api/src/app.rs::build_app` — tighten to known
   origins before prod.
+  Status (2026-12-27): DONE — `build_app` now builds the `CorsLayer` from
+  `AppState.cors_origins` (parsed from the `CORS_ALLOWED_ORIGINS` env var, comma-separated,
+  default empty = no cross-origin access; wildcard entries are refused with a warning).
+  Methods limited to GET/POST/DELETE, headers to `Content-Type`, credentials only for the
+  explicit origin list (never wildcard). The client is same-origin anyway (dev proxy in
+  `client/proxy.conf.json`, nginx in prod/test); test server sets
+  `CORS_ALLOWED_ORIGINS=https://test.nivam-ulohy.online`, prod `https://nivam-ulohy.online`.
 - **Role model**: admin / chairman / author-leader was designed (deleted
   `model_definition.rs`) but never enforced; `AuthUser` in `api/src/auth.rs` carries only
   `id`.

@@ -99,7 +99,10 @@ Provisioning details: `docs/setup-test-server.md`.
   sk-SK locale; dates `D.M.YYYY`; `/api/timeline` returns ISO `%Y-%m-%d`.
 - **Filenames**: `{abbrev}{volume}{round}{category}{part?}{type}{yy}{m?}.{ext}` — `m` suffix =
   Hungarian translation; `yy` = two-digit school-year (Sep–Dec belongs to ending year).
-- **CORS**: `CorsLayer::permissive()` — fine for dev; tighten to the known origins before prod.
+- **CORS** (backlog item 4, done): origins come from `CORS_ALLOWED_ORIGINS` (comma-separated,
+  default empty = no cross-origin access; wildcards refused). Methods GET/POST/DELETE,
+  header `Content-Type`, credentials only for explicit origins — `cors_layer` in
+  `api/src/app.rs::build_app`. The client is same-origin via the dev proxy / nginx.
 - **Body limit**: 100 MiB only on the submit route (nginx `client_max_body_size 100m` matches).
 - **Error handling** (ADR-003): success responses are plain payloads (`200`; `201` for
   document submit); every error response is JSON `{"code","message"}` via `ApiError`

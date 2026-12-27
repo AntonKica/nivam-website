@@ -65,6 +65,7 @@ DATABASE_URL=postgres://nivam_website_user:<password>@localhost/nivam_website_te
 DOCUMENT_DIR=/srv/nivam/data/test
 API_BIND=127.0.0.1:3000
 SESSION_SECRET=<64 random chars, e.g. openssl rand -hex 32>
+CORS_ALLOWED_ORIGINS=https://test.nivam-ulohy.online
 ```
 
 `API_BIND` is host:port — test uses `3000`, prod uses `3001` (see bottom).
@@ -266,6 +267,7 @@ Everything is duplicated per environment; only the port and names differ:
 | service | nivam-api-test.service | nivam-api-prod.service |
 | database | nivam_website_test | nivam_website_prod |
 | DOCUMENT_DIR | /srv/nivam/data/test | /srv/nivam/data/prod |
+| CORS_ALLOWED_ORIGINS | https://test.nivam-ulohy.online | https://nivam-ulohy.online |
 | nginx conf | sites-available/nivam-test.conf (proxy :3000) | sites-available/nivam-prod.conf (proxy :3001) |
 | web root | /srv/nivam/build/client | /srv/nivam/build/client-prod |
 

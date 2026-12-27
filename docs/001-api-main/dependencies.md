@@ -17,7 +17,7 @@ are pinned in `api/Cargo.lock`. Line references point to the pre-split `api/src/
 | `serde_json` | 1 | `metadata` multipart field parsing in `document_submit` L641; `col_to_json` L486; `Value` in `enum_lookup` | JSON body handling + generic serialization of dynamic enum rows. |
 | `chrono` | 0.4, `unstable-locales`, `serde` | `NaiveDate`/`NaiveDateTime`/`Utc`/`Local` throughout; sk-SK locale in `fmt_ts` L26 | Date/time math and display. `unstable-locales` is required for `format_localized(..., Locale::sk_SK)`. |
 | `chrono-tz` | 0.10 | `fmt_ts` L26 — `chrono_tz::Europe::Bratislava` | UTC → Europe/Bratislava (CET/CEST) conversion for timestamp display. |
-| `tower-http` | 0.6, `cors` | `CorsLayer::permissive()` in `api/src/app.rs::build_app` | CORS, because the client is served from a different origin. Currently permissive — tighten before production (see ADR candidates). |
+| `tower-http` | 0.6, `cors` | `cors_layer` in `api/src/app.rs::build_app` | CORS restricted to the `CORS_ALLOWED_ORIGINS` env list (default: no cross-origin access; the client is same-origin via dev proxy / nginx). Backlog item 4. |
 | `tracing` | 0.1 | `warn!`/`error!`/`info!` in `api/src/logging.rs`, `api/src/error.rs`, `api/src/auth.rs`, `api/src/documents.rs`, `api/src/main.rs` | Structured logging; 4xx/5xx request logging middleware + detailed DB/fs/auth-failure logs (backlog item 2). |
 | `tracing-subscriber` | 0.3, `env-filter` | `logging::init_subscriber` in `api/src/logging.rs` | fmt subscriber; level via `RUST_LOG` (default `info`); systemd journal captures stdout/stderr. |
 | `utoipa` | 5, `axum_extras` | `#[utoipa::path]` on every handler; `#[derive(OpenApi)]` `ApiDoc` L1162 | Generates the OpenAPI spec from code annotations. |

@@ -128,6 +128,7 @@ API env vars (all optional, defaults in `api/src/main.rs` `main()`):
 | `API_BIND` | `127.0.0.1:3000` | listen address |
 | `SESSION_SECRET` | insecure dev fallback (warns) | cookie signing key — **must be set in prod** |
 | `RUST_LOG` | `info` | tracing env-filter level (`trace` for per-request debugging) |
+| `CORS_ALLOWED_ORIGINS` | empty = no cross-origin access | comma-separated allowed CORS origins (backlog item 4; never `*`) |
 
 ### Agent tooling
 

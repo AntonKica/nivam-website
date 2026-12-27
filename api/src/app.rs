@@ -1,5 +1,6 @@
 use axum::{
     extract::{DefaultBodyLimit, FromRef, State},
+    http::{header, HeaderValue, Method},
     response::Json,
     routing::{get, post},
     Router,
@@ -25,6 +26,22 @@ pub struct AppState {
     pub pool: PgPool,
     pub document_dir: std::path::PathBuf,
     pub cookie_key: Key,
+    /// Allowed CORS origins (from `CORS_ALLOWED_ORIGINS`, comma-separated).
+    /// Empty = no cross-origin access; the client is same-origin via the dev proxy
+    /// (`client/proxy.conf.json`) or nginx in prod/test. Backlog item 4.
+    pub cors_origins: Vec<HeaderValue>,
+}
+
+/// CORS restricted to the configured origins (backlog item 4): only GET/POST/DELETE
+/// with a `Content-Type` header, credentials allowed only for those explicit origins.
+/// The whole list is passed at once (`From<Vec<HeaderValue>>` = membership check);
+/// an empty list means no cross-origin access at all — never a wildcard.
+fn cors_layer(origins: &[HeaderValue]) -> CorsLayer {
+    CorsLayer::new()
+        .allow_credentials(true)
+        .allow_methods([Method::GET, Method::POST, Method::DELETE])
+        .allow_headers([header::CONTENT_TYPE])
+        .allow_origin(origins.to_vec())
 }
 
 impl FromRef<AppState> for Key {
@@ -127,7 +144,7 @@ pub fn build_app(state: AppState) -> Router {
         )
         .route("/api/timeline", get(timeline))
         .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))
-        .layer(CorsLayer::permissive())
+        .layer(cors_layer(&state.cors_origins))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             crate::logging::log_errors,

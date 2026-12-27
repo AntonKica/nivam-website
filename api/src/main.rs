@@ -18,11 +18,28 @@ async fn main() {
     });
     let cookie_key = Key::from(session_secret.as_bytes());
     let pool = PgPool::connect(&database_url).await.unwrap();
+    // comma-separated origins allowed for cross-origin requests; empty = none
+    // (the client is same-origin via the dev proxy / nginx)
+    let cors_origins: Vec<axum::http::HeaderValue> = std::env::var("CORS_ALLOWED_ORIGINS")
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .filter_map(|s| match s.parse() {
+            Ok(v) if s != "*" => Some(v),
+            _ => {
+                // a wildcard would defeat the restriction; refuse it explicitly
+                tracing::warn!(origin = %s, "ignoring invalid/wildcard CORS_ALLOWED_ORIGINS entry");
+                None
+            }
+        })
+        .collect();
 
     let app = build_app(AppState {
         pool,
         document_dir,
         cookie_key,
+        cors_origins,
     });
 
     let listener = tokio::net::TcpListener::bind(&bind).await.unwrap();
