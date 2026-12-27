@@ -34,7 +34,7 @@ URL shapes.
 | `terminovnik/` | `''`, `'terminovnik'` | `terminovnik.html` + Alpine `'terminovnik'` | DONE — view logic in `terminovnik-view.ts` (+spec, 8 tests); hardcoded "2026/2027" replaced by `schoolYearLabel(yyOf())`; links use `routerLink` to `/podklady/…` |
 | `podklady/` (detail + round overview) | `/podklady/:pos/:round`, `/podklady/:pos/:round/:category` | `podklady.html`/`podklady_round.html` + Alpine `'podklady'`/`'podklady_round'` | DONE — route params via `ActivatedRoute` (replaces legacy `location.pathname` parsing); helpers in `podklady-view.ts` (+spec, 5 tests); 404 on podklady → "Neexistuje", missing round-info → "Zatiaľ žiadne údaje." |
 | documents (per-category / per-round) | `/documents/:pos/:round(/:cat)` | `documents*.html` | pending |
-| timeline | `/timeline` | `timeline.html` | pending |
+| `timeline/` | `/timeline` | `timeline.html` + Alpine `'timeline'` | DONE — thin component; bucketing/formatting already in `pure.ts` (`bucketView`/`dateText`/`statusText`, spec'd); `BucketDef`/`ViewItem`/`bucketView` made generic so wire `TimelineEntry` (human_code/round_label) flows through; links `routerLink` to `/podklady/…` |
 
 ## Legacy app (`client/legacy/`)
 

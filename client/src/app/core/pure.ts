@@ -100,14 +100,14 @@ export interface TimelineEntry {
   category_code: string;
 }
 
-export interface BucketDef {
+export interface BucketDef<T extends TimelineEntry = TimelineEntry> {
   key: string;
   label: string;
-  rows: TimelineEntry[];
+  rows: T[];
 }
 
-export type ViewItem =
-  { type: 'sec'; key: string; sec: BucketDef } | { type: 'row'; key: string; e: TimelineEntry };
+export type ViewItem<T extends TimelineEntry = TimelineEntry> =
+  { type: 'sec'; key: string; sec: BucketDef<T> } | { type: 'row'; key: string; e: T };
 
 const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const altOf = (arr: EnumCode[]) =>
@@ -323,7 +323,7 @@ export function statusText(e: {
 // Flat view list for the timeline: {type:'sec'} header item followed by its
 // {type:'row'} items. Buckets by starts_on: past (< today), d10 (today..+10d),
 // d20 (+10..+20d), future.
-export function bucketView(entries: TimelineEntry[], now?: Date): ViewItem[] {
+export function bucketView<T extends TimelineEntry>(entries: T[], now?: Date): ViewItem<T>[] {
   const DAY = 86400000;
   const today = now ? new Date(now.getTime()) : new Date();
   today.setHours(0, 0, 0, 0);
@@ -332,7 +332,7 @@ export function bucketView(entries: TimelineEntry[], now?: Date): ViewItem[] {
     const [y, m, d] = s.split('-').map(Number);
     return new Date(y, m - 1, d).getTime();
   };
-  const buckets: Record<'past' | 'd10' | 'd20' | 'future', TimelineEntry[]> = {
+  const buckets: Record<'past' | 'd10' | 'd20' | 'future', T[]> = {
     d10: [],
     d20: [],
     future: [],
@@ -346,13 +346,13 @@ export function bucketView(entries: TimelineEntry[], now?: Date): ViewItem[] {
     else buckets.future.push(e);
   }
   // chronological order: past first, then upcoming windows
-  const defs: BucketDef[] = [
+  const defs: BucketDef<T>[] = [
     { key: 'past', label: 'Minulé', rows: buckets.past },
     { key: 'd10', label: 'Dnes – +10 dní', rows: buckets.d10 },
     { key: 'd20', label: '+10 – +20 dní', rows: buckets.d20 },
     { key: 'future', label: '+20 dní a viac', rows: buckets.future },
   ];
-  const out: ViewItem[] = [];
+  const out: ViewItem<T>[] = [];
   for (const sec of defs) {
     if (!sec.rows.length) continue;
     out.push({ type: 'sec', key: sec.key, sec });

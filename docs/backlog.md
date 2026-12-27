@@ -39,6 +39,8 @@ architectural, gets an ADR in `docs/adr/`. Recorded during bootstrap Phase 2.
   `ng serve` proxies `/api` via `client/proxy.conf.json`). Pages ported one by one as
   routed components against the unchanged API contract: terminovnik DONE
   (`src/app/terminovnik/`), podklady DONE (`src/app/podklady/`, routes
-  `/podklady/:pos/:round(/:category)`); next: documents, timeline.
+  `/podklady/:pos/:round(/:category)`), timeline DONE (`src/app/timeline/`, route
+  `/timeline`); next: documents (`/documents/:pos/:round(/:category)` — the big one:
+  file staging, filename validation, grouped submit, delete, round-info edit, auth bar).
   At cutover: nginx serves the Angular bundle with an SPA fallback, `legacy/` and the
   alpinejs/htmx deps are deleted. (htmx was never used — no `hx-*` anywhere.)

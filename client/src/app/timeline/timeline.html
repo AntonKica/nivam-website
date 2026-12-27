@@ -1,0 +1,60 @@
+<p><a routerLink="/terminovnik">← termínovník</a></p>
+<h1>PREHĽAD KÔL</h1>
+<h2>zoradené podľa začiatku kategórie</h2>
+
+@if (loading()) {
+  <p>Načítava sa…</p>
+}
+@if (error()) {
+  <p class="error">{{ error() }}</p>
+}
+@if (!loading() && !error()) {
+  <table>
+    <thead>
+      <tr>
+        <th>Súťaž</th>
+        <th>Kolo</th>
+        <th>Kategória</th>
+        <th>Termín</th>
+        <th>Stav</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (item of view(); track item.type + '|' + item.key) {
+        <tr [class]="item.type === 'sec' ? 'sec ' + item.sec.key : ''">
+          @if (item.type === 'sec') {
+            <td colspan="6">{{ item.sec.label }} ({{ item.sec.rows.length }})</td>
+          } @else {
+            <td>
+              <a
+                [routerLink]="[
+                  '/podklady',
+                  item.e.pos_code,
+                  item.e.round_code,
+                  item.e.category_code,
+                ]"
+                >{{ item.e.human_code }}</a
+              >
+            </td>
+            <td>{{ item.e.round_label }}</td>
+            <td>{{ item.e.category_code }}</td>
+            <td>{{ dateText(item.e) }}</td>
+            <td>{{ statusText(item.e) }}</td>
+            <td>
+              <a
+                [routerLink]="[
+                  '/podklady',
+                  item.e.pos_code,
+                  item.e.round_code,
+                  item.e.category_code,
+                ]"
+                >podklady →</a
+              >
+            </td>
+          }
+        </tr>
+      }
+    </tbody>
+  </table>
+}

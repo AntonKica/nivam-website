@@ -1,0 +1,12 @@
+/* Section-row styles, ported from the legacy inline <style> of timeline.html. */
+tr.sec td {
+  background: #f2f2f2;
+  font-weight: bold;
+}
+tr.sec.past td {
+  background: #e8e8e8;
+  color: #555;
+}
+tr.sec.d10 td {
+  background: #fff2cc;
+}
