@@ -1,0 +1,143 @@
+<app-auth-bar />
+<h1>Odovzdávanie dokumentov</h1>
+<p>{{ ctxInfo() }}</p>
+<p>
+  <button [routerLink]="['/podklady', pos, round]">← späť na kolo</button>
+</p>
+
+<h2>Zoznam odovzdaných dokumentov</h2>
+@if (submitted().length === 0) {
+  <p>Zatiaľ žiadne dokumenty.</p>
+}
+@for (g of submittedGroups(); track g.category) {
+  @if (g.rows.length > 0) {
+    <div>
+      <h3>
+        <a [routerLink]="['/documents', pos, round, g.category]">Kategória {{ g.category }}</a>
+      </h3>
+      <table border="1">
+        <thead>
+          <tr>
+            <th>súbor</th>
+            <th>pôvodný názov</th>
+            <th>časť materiálu</th>
+            <th>typ materiálu</th>
+            <th>maďarský</th>
+            <th>prípona</th>
+            <th>posledná zmena</th>
+            <th>Akcia</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (
+            s of g.rows;
+            track s.category_code +
+              '|' +
+              s.document_part +
+              '|' +
+              s.document_type +
+              '|' +
+              s.document_ext +
+              '|' +
+              s.is_hungarian
+          ) {
+            <tr>
+              <td>{{ docName(s) }}</td>
+              <td>{{ s.original_name }}</td>
+              <td>{{ partName(s.document_part) }}</td>
+              <td>{{ typeName(s.document_type) }}</td>
+              <td>{{ s.is_hungarian ? 'm' : '' }}</td>
+              <td>{{ s.document_ext }}</td>
+              <td>{{ s.updated_on }}</td>
+              <td><button (click)="deleteDoc(s)">vymazať</button></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+}
+
+<h2>Nahrávanie dokumentov</h2>
+<p>
+  <input type="file" multiple (change)="addFiles($event)" />
+  <button (click)="submitAll()" [disabled]="!canSubmit()">Odoslať</button>
+  <button (click)="clearAll()">Zrušiť všetky nahrané súbory</button>
+</p>
+<p class="error">{{ message() }}</p>
+
+@if (entries().length > 0) {
+  <table border="1">
+    <thead>
+      <tr>
+        <th>súbor</th>
+        <th>kategória</th>
+        <th>časť materiálu</th>
+        <th>typ materiálu</th>
+        <th>maďarský</th>
+        <th>prípona</th>
+        <th>stav</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (e of entries(); track e.uid) {
+        <tr>
+          <td>
+            <span>{{ e.name }}</span>
+            <div>(bude uložené ako: {{ generatedName(e) }})</div>
+          </td>
+          <td>
+            <select [(ngModel)]="e.attrs.category" (ngModelChange)="touch()">
+              <option value=""></option>
+              @for (c of categoryDocs(); track c.category_code) {
+                <option [value]="c.category_code">{{ c.category_code }}</option>
+              }
+            </select>
+          </td>
+          <td>
+            <select [(ngModel)]="e.attrs.part" (ngModelChange)="touch()">
+              <option value=""></option>
+              @for (p of partCodes(); track p.code) {
+                <option [value]="p.code">{{ p.name }}</option>
+              }
+            </select>
+          </td>
+          <td>
+            <select [(ngModel)]="e.attrs.type" (ngModelChange)="touch()">
+              <option value=""></option>
+              @for (t of typeCodes(); track t.code) {
+                <option [value]="t.code">{{ t.name }}</option>
+              }
+            </select>
+          </td>
+          <td>
+            <input type="checkbox" [(ngModel)]="e.attrs.is_hungarian" (ngModelChange)="touch()" />
+          </td>
+          <td>{{ e.attrs.ext }}</td>
+          <td>
+            @if (statusOf(e).length === 0) {
+              <span>OK</span>
+            } @else {
+              <ul style="margin: 0; padding-left: 1rem">
+                @for (m of statusOf(e); track m) {
+                  <li>{{ m }}</li>
+                }
+              </ul>
+            }
+          </td>
+          <td><button (click)="remove(e.uid)">Odstrániť</button></td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}
+
+<p>
+  Očakávaný názov súboru:
+  <code
+    >&#123;skratka&#125;&#123;ročník&#125;&#123;kolo&#125;&#123;kód
+    kategórie&#125;[&#123;časť&#125;]&#123;typ&#125;&#123;šk.rok&#125;[m].&#123;prípona&#125;</code
+  >
+  — napr. <code>M75dkAteul27.pdf</code>, <code>M75dkAteul27m.pdf</code>, <code>IJ23skul27.pdf</code>
+</p>

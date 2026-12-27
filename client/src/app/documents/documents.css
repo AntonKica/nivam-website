@@ -1,0 +1,16 @@
+/* Shared page styles for the documents pages, ported from the legacy inline
+   <style> blocks of documents.html / documents_round.html. */
+:host h2 {
+  margin: 20px 0 8px;
+}
+:host h3 {
+  font-size: 11pt;
+  margin: 12px 0 4px;
+}
+table {
+  margin-top: 8px;
+}
+th,
+td {
+  vertical-align: top;
+}
