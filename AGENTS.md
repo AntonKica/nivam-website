@@ -163,24 +163,33 @@ Living docs reference **module paths** (`api/src/auth.rs`), never line numbers.
 
 ## 6. Feature development workflow
 
+Each feature is developed on its own branch and merged into `main`.
+
 Per task:
 
-1. **Describe** — the user describes the task: goal, constraints, edge cases.
-2. **Propose** — the agent proposes the design before writing code: affected modules
+1. **Branch** — before anything else, create a feature branch from current `main`:
+   `git switch -c feat/NNN-short-name` (`NNN` = the feature's number, matching
+   `docs/NNN-feature/`). All work for the feature — code, tests, docs, ADR — happens
+   on this branch.
+2. **Describe** — the user describes the task: goal, constraints, edge cases.
+3. **Propose** — the agent proposes the design before writing code: affected modules
    (`api/src/...`, `client/src/app/...`), schema changes (`api/migrations/`), tests,
    and docs (`docs/NNN-feature/`, `architecture.md`, `schema.md`, `AGENTS.md`). An ADR
    (`docs/adr/`) is part of the proposal whenever the change is an architectural
    decision (data model, auth/role model, crate structure, error contract).
-3. **Review** — user reviews and changes the proposal; open questions resolved. No code
+4. **Review** — user reviews and changes the proposal; open questions resolved. No code
    before approval.
-4. **Implement** — code, tests, and docs in the same commit(s), atomic per category (§7).
-5. **Verify** — before every commit: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
+5. **Implement** — code, tests, and docs in the same commit(s), atomic per category (§7).
+6. **Verify** — before every commit: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
    `make test-api` for api changes; `npm test`, `npm run build`, `npm run format:check` for
    client changes.
-6. **Approve** — user approves; next task.
+7. **Approve & merge** — user approves; rebase the branch onto the latest `main`
+   (keeps history linear; every branch commit is buildable on its own per §7, so the
+   rebase + merge is always safe), merge into `main`, delete the branch. Never push
+   unless explicitly asked.
 
-Interaction loop per task: task described → solution proposed → review → resolve →
-implement → review → next task.
+Interaction loop per task: branch → task described → solution proposed → review →
+resolve → implement → verify → approve → merge → next task.
 
 ## 7. Commits
 
