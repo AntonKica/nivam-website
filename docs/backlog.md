@@ -36,3 +36,25 @@ history + `docs/adr/` (ADR-001/002/003/004) + `docs/architecture.md`.
   (restore originals on failure), then remove the lock. For now the write-before-commit
   order in `api/src/documents.rs::document_submit` keeps disk and DB consistent; a crash
   mid-batch can leave orphan files, which a retry overwrites (the row was never committed).
+- **Prod environment setup** (`nivam-ulohy.online` — same device as test, AGENTS.md §8):
+  prepare the production environment, evaluate hardware requirements, verify backup and
+  restore (this time test → prod), and set up checks for handling production downtime.
+  Checklist / open questions when this becomes a task:
+  - Isolation from test: separate database, `/etc/nivam/api-prod.env` with its own
+    `SESSION_SECRET` (never reuse the test one), systemd unit `nivam-api-prod` on port
+    3001, own `DOCUMENT_DIR`, nginx vhost + TLS cert for the prod domain, deploy script
+    separate from `deploy/deploy-test.sh` (pattern: `docs/setup-test-server.md`).
+  - Hardware: CPU/RAM headroom for API + Postgres + nginx shared with test on one device; disk
+    sizing for Postgres data + `DOCUMENT_DIR` growth (documents accumulate per volume and
+    year) + backup storage; measure current usage on test first.
+  - Backups: prod `pg_dump` + `DOCUMENT_DIR` tar on their own schedule (test has the daily
+    script, §10 of the setup doc), stored off-device; restore drill — restore a backup into
+    a scratch DB, verify row counts + `/api/health` + login, record RTO/RPO.
+  - Downtime: planned deploy downtime (service stop during migrate/build, like the test
+    deploy) + rollback (`.bak` binary or previous git sha), post-deploy health checks,
+    optional nginx maintenance page during deploys; monitoring/alerting decision — none
+    exists today (e.g. cron `curl /api/health` + mail) and who gets alerted.
+  - Data start: fresh prod DB + seeds + first admin user + manual administrator grant
+    (ADR-004, see setup doc), or `pg_dump` migrated from test excluding `app_user`? Decide.
+  - Access: ssh key list, deploy key, env-file permissions (640 root:prod-user), Postgres
+    localhost-only, firewall rules.
