@@ -66,6 +66,13 @@ history + `docs/adr/` (ADR-001/002/003/004) + `docs/architecture.md`.
     read-only CodeBerg deploy key under `nivam-prod`, sudo limited to the service
     stop/restart commands, env file root-owned 640. Record owner + key fingerprint + date
     per entry in the prod setup doc; review on every personnel change.
+- **Standardise tagging**: the tag convention exists only in `AGENTS.md` §6/§8
+  (`test-YYYYMMDD-N`, `prod-vX.Y.Z`) — current practice has **no tags at all** (repo has zero
+  tags; `deploy/deploy-test.sh` still does `git pull` on the branch head and rolls back via
+  `git checkout <prev-sha>`). When this becomes a task: confirm or amend the convention,
+  create the initial tags for what is currently deployed, switch the deploy scripts to
+  tag checkout (newest env tag or explicit argument), document the convention in one
+  canonical place (AGENTS.md + deploy script header), and consider protecting release tags.
 - **Build identification**: neither the API nor the client build carries an identifier, so it
   is hard to verify which build is actually running (or served to the browser). Proposal:
   - API: `/api/health` returns `{status, version, git_sha, built_at}` — `CARGO_PKG_VERSION`
