@@ -18,6 +18,16 @@ architectural, gets an ADR in `docs/adr/`. Recorded during bootstrap Phase 2.
 - **Logging / tracing**: add `tracing` + `tracing-subscriber` (env-filter); instrument
   handlers and log mapped DB errors (today a 500 carries no log line). systemd already
   captures stdout/stderr into the journal on the test server.
+  Status (2026-12-27): DONE — `tracing` + `tracing-subscriber` (env-filter, `RUST_LOG`,
+  default `info`) initialized in `api/src/logging.rs::init_subscriber` (called from
+  `api/src/main.rs`); middleware `logging::log_errors` (layered in `api/src/app.rs`)
+  logs every 4xx (`warn!`) / 5xx (`error!`) with method, path, status, `user_id` when
+  the session cookie is valid (via `auth::user_id_from_parts`), and the ADR-003 error
+  body — 2xx is not logged. `From<sqlx::Error>` in `api/src/error.rs` logs the full
+  Postgres error (sqlstate, message, detail, hint, schema, table, column,
+  constraint) while the client still gets the generic 500 body. Filesystem failures in
+  `api/src/documents.rs::document_submit` log the affected `path` + io error. Failed
+  logins in `api/src/auth.rs::login` log the attempted username (never the password).
 - **Submit ordering** (`api/src/documents.rs::document_submit`): the DB tx commits before
   files are written; on filesystem failure the rows are orphaned. Needs an ADR
   (compensating delete vs write-first vs outbox).

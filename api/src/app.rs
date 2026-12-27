@@ -128,5 +128,9 @@ pub fn build_app(state: AppState) -> Router {
         .route("/api/timeline", get(timeline))
         .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))
         .layer(CorsLayer::permissive())
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crate::logging::log_errors,
+        ))
         .with_state(state)
 }

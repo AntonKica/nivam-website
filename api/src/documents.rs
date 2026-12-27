@@ -309,14 +309,14 @@ pub async fn document_submit(
         .join(&pos_code)
         .join(&pos_round)
         .join(&pos_category);
-    tokio::fs::create_dir_all(&dir)
-        .await
-        .map_err(|_| ApiError::internal("internal error"))?;
+    tokio::fs::create_dir_all(&dir).await.map_err(|e| {
+        tracing::error!(path = %dir.display(), error = %e, "failed to create document directory");
+        ApiError::internal("internal error")
+    })?;
     for (i, m) in metadata.iter().enumerate() {
-        if tokio::fs::write(dir.join(&saved[i]), &files[m.file_index].1)
-            .await
-            .is_err()
-        {
+        let path = dir.join(&saved[i]);
+        if let Err(e) = tokio::fs::write(&path, &files[m.file_index].1).await {
+            tracing::error!(path = %path.display(), error = %e, "failed to write document file");
             return Err(ApiError::internal("internal error"));
         }
     }

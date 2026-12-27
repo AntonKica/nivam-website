@@ -103,7 +103,16 @@ Provisioning details: `docs/setup-test-server.md`.
   (`api/src/error.rs`) — codes `bad_request` / `unauthorized` / `not_found` / `conflict` /
   `validation_failed` / `internal_error` / `service_unavailable`. No `unwrap()` in HTTP
   handlers. 500 bodies are generic (no sqlx internals leaked); the detail goes to server
-  logs (tracing is a backlog item).
+  logs.
+- **Logging** (backlog item 2, done): `tracing` + `tracing-subscriber` with `RUST_LOG`
+  env filter (default `info`), initialized in `api/src/logging.rs::init_subscriber`;
+  systemd captures stdout/stderr into the journal. The `logging::log_errors` middleware
+  (layered in `api/src/app.rs::build_app`) logs every 4xx/5xx with method, path, status,
+  `user_id` when the session cookie is valid, and the error body; 2xx is not logged.
+  `From<sqlx::Error>` (`api/src/error.rs`) logs the full Postgres error (sqlstate,
+  constraint, table, column, ...); filesystem errors in `api/src/documents.rs` log the
+  affected path; failed logins (`api/src/auth.rs::login`) log the attempted username,
+  never the password.
 
 ## 8. Testing
 

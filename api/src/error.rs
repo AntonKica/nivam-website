@@ -64,10 +64,45 @@ impl ApiError {
 }
 
 impl From<sqlx::Error> for ApiError {
-    fn from(_e: sqlx::Error) -> Self {
-        // the detail goes to the server logs (tracing, backlog item 2); the client
-        // gets a generic message so sqlx internals are not leaked
+    fn from(e: sqlx::Error) -> Self {
+        log_sqlx_error(&e);
+        // the client gets a generic message so sqlx internals are not leaked (ADR-003)
         ApiError::internal("internal error")
+    }
+}
+
+/// Log the full sqlx error including the Postgres error detail (sqlstate, constraint,
+/// table, column, ...) so 500s are diagnosable from the logs.
+fn log_sqlx_error(e: &sqlx::Error) {
+    if let Some(db) = e.as_database_error() {
+        if let Some(pg) = db
+            .as_error()
+            .downcast_ref::<sqlx::postgres::PgDatabaseError>()
+        {
+            tracing::error!(
+                error = %e,
+                sqlstate = %pg.code(),
+                db_message = %pg.message(),
+                detail = ?pg.detail(),
+                hint = ?pg.hint(),
+                schema = ?pg.schema(),
+                table = ?pg.table(),
+                column = ?pg.column(),
+                constraint = ?pg.constraint(),
+                "database error"
+            );
+            return;
+        }
+        tracing::error!(
+            error = %e,
+            db_code = ?db.code(),
+            db_message = %db.message(),
+            constraint = ?db.constraint(),
+            table = ?db.table(),
+            "database error"
+        );
+    } else {
+        tracing::error!(error = %e, "sqlx error");
     }
 }
 

@@ -52,7 +52,12 @@ pub async fn login(
     )
     .fetch_optional(&state.pool)
     .await?
-    .ok_or_else(ApiError::unauthorized)?;
+    .ok_or_else(|| {
+        // attempted username is logged (tamper/brute-force detection); the
+        // password is never logged
+        tracing::warn!(username = %payload.username, "login failed: unknown user");
+        ApiError::unauthorized()
+    })?;
 
     let parsed = PasswordHash::new(&row.password_hash)
         .map_err(|_| ApiError::internal("invalid stored password hash"))?;
@@ -60,6 +65,7 @@ pub async fn login(
         .verify_password(payload.password_hash.as_bytes(), &parsed)
         .is_err()
     {
+        tracing::warn!(username = %payload.username, "login failed: bad password");
         return Err(ApiError::unauthorized());
     }
 
@@ -100,6 +106,32 @@ pub struct AuthUser {
     pub id: i32,
 }
 
+/// Parse the session cookie value `"<user_id>:<expiry_ts>"`; `None` if malformed
+/// or expired.
+fn parse_session_id(value: &str) -> Option<i32> {
+    let (id, exp) = value.split_once(':')?;
+    let id: i32 = id.parse().ok()?;
+    let exp: i64 = exp.parse().ok()?;
+    if exp < Utc::now().timestamp() {
+        return None;
+    }
+    Some(id)
+}
+
+/// Non-failing session check used by the logging middleware (`crate::logging`):
+/// the user id of a valid, unexpired session cookie, if present.
+pub async fn user_id_from_parts<S>(parts: &mut Parts, state: &S) -> Option<i32>
+where
+    S: Send + Sync,
+    Key: FromRef<S>,
+{
+    let jar = SignedCookieJar::<Key>::from_request_parts(parts, state)
+        .await
+        .ok()?;
+    let cookie = jar.get(SESSION_COOKIE)?;
+    parse_session_id(cookie.value())
+}
+
 impl<S> FromRequestParts<S> for AuthUser
 where
     S: Send + Sync,
@@ -112,15 +144,7 @@ where
             .await
             .map_err(|_| ApiError::internal("cookie jar error"))?;
         let cookie = jar.get(SESSION_COOKIE).ok_or_else(ApiError::unauthorized)?;
-        let (id, exp) = cookie
-            .value()
-            .split_once(':')
-            .ok_or_else(ApiError::unauthorized)?;
-        let id: i32 = id.parse().map_err(|_| ApiError::unauthorized())?;
-        let exp: i64 = exp.parse().map_err(|_| ApiError::unauthorized())?;
-        if exp < Utc::now().timestamp() {
-            return Err(ApiError::unauthorized());
-        }
+        let id = parse_session_id(cookie.value()).ok_or_else(ApiError::unauthorized)?;
         Ok(AuthUser { id })
     }
 }

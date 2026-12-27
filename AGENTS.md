@@ -38,6 +38,11 @@ document submissions, timelines.
 - `cargo clippy --all-targets -- -D warnings` must pass — required for all new/changed code.
 - No `.unwrap()` in HTTP handlers; map errors to `ApiError` (`api/src/error.rs`, ADR-003:
   JSON `{code,message}` error bodies, plain payloads on success).
+- Log via `tracing` (`api/src/logging.rs::init_subscriber`, level from `RUST_LOG`, default
+  `info`). The `logging::log_errors` middleware logs every 4xx/5xx with `user_id` when
+  logged in; DB errors log sqlstate/constraint/table/column (`error.rs`), fs errors log
+  the path (`documents.rs`), failed logins log the attempted username — never the
+  password (`auth.rs`).
 - Every route carries `#[utoipa::path]` and is registered in `ApiDoc`.
 - SQL: use compile-time-checked `sqlx::query!` / `query_as!` macros whenever possible.
   Runtime `sqlx::query` only for whitelisted dynamic table names (`enum_lookup`, `code_exists`).
@@ -122,6 +127,7 @@ API env vars (all optional, defaults in `api/src/main.rs` `main()`):
 | `DOCUMENT_DIR` | `../data/pos-documents` | upload destination |
 | `API_BIND` | `127.0.0.1:3000` | listen address |
 | `SESSION_SECRET` | insecure dev fallback (warns) | cookie signing key — **must be set in prod** |
+| `RUST_LOG` | `info` | tracing env-filter level (`trace` for per-request debugging) |
 
 ### Agent tooling
 
