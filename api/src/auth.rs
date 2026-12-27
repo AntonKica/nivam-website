@@ -1,7 +1,7 @@
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
 use axum::{
     extract::{FromRef, FromRequestParts, State},
-    http::{request::Parts, StatusCode},
+    http::request::Parts,
     response::Json,
 };
 use axum_extra::extract::cookie::{Cookie, Key, SameSite, SignedCookieJar};
@@ -9,6 +9,7 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
 use crate::app::AppState;
+use crate::error::{ApiError, ApiJson, ErrorBody};
 
 #[derive(Deserialize, utoipa::ToSchema)]
 pub struct LoginRequest {
@@ -35,30 +36,31 @@ fn session_value(user_id: i32) -> String {
     request_body = LoginRequest,
     responses(
         (status = 200, description = "Logged in; signed session cookie set", body = LoginResponse),
-        (status = 401, description = "Invalid username or password")
+        (status = 400, description = "Malformed request body", body = ErrorBody),
+        (status = 401, description = "Invalid username or password", body = ErrorBody),
+        (status = 500, description = "Database error", body = ErrorBody)
     )
 )]
 pub async fn login(
     State(state): State<AppState>,
     jar: SignedCookieJar,
-    Json(payload): Json<LoginRequest>,
-) -> Result<(SignedCookieJar, Json<LoginResponse>), StatusCode> {
+    ApiJson(payload): ApiJson<LoginRequest>,
+) -> Result<(SignedCookieJar, Json<LoginResponse>), ApiError> {
     let row = sqlx::query!(
         "select id, password_hash from app_user where username = $1",
         &payload.username
     )
     .fetch_optional(&state.pool)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-    .ok_or(StatusCode::UNAUTHORIZED)?;
+    .await?
+    .ok_or_else(ApiError::unauthorized)?;
 
-    let parsed =
-        PasswordHash::new(&row.password_hash).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let parsed = PasswordHash::new(&row.password_hash)
+        .map_err(|_| ApiError::internal("invalid stored password hash"))?;
     if Argon2::default()
         .verify_password(payload.password_hash.as_bytes(), &parsed)
         .is_err()
     {
-        return Err(StatusCode::UNAUTHORIZED);
+        return Err(ApiError::unauthorized());
     }
 
     sqlx::query!(
@@ -67,8 +69,7 @@ pub async fn login(
         row.id
     )
     .execute(&state.pool)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    .await?;
 
     let jar = jar.add(
         Cookie::build((SESSION_COOKIE, session_value(row.id)))
@@ -104,21 +105,21 @@ where
     S: Send + Sync,
     Key: FromRef<S>,
 {
-    type Rejection = StatusCode;
+    type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         let jar = SignedCookieJar::<Key>::from_request_parts(parts, state)
             .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        let cookie = jar.get(SESSION_COOKIE).ok_or(StatusCode::UNAUTHORIZED)?;
+            .map_err(|_| ApiError::internal("cookie jar error"))?;
+        let cookie = jar.get(SESSION_COOKIE).ok_or_else(ApiError::unauthorized)?;
         let (id, exp) = cookie
             .value()
             .split_once(':')
-            .ok_or(StatusCode::UNAUTHORIZED)?;
-        let id: i32 = id.parse().map_err(|_| StatusCode::UNAUTHORIZED)?;
-        let exp: i64 = exp.parse().map_err(|_| StatusCode::UNAUTHORIZED)?;
+            .ok_or_else(ApiError::unauthorized)?;
+        let id: i32 = id.parse().map_err(|_| ApiError::unauthorized())?;
+        let exp: i64 = exp.parse().map_err(|_| ApiError::unauthorized())?;
         if exp < Utc::now().timestamp() {
-            return Err(StatusCode::UNAUTHORIZED);
+            return Err(ApiError::unauthorized());
         }
         Ok(AuthUser { id })
     }
@@ -134,18 +135,18 @@ pub struct MeResponse {
     path = "/api/me",
     responses(
         (status = 200, description = "Currently logged-in user", body = MeResponse),
-        (status = 401, description = "Not logged in")
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 500, description = "Database error", body = ErrorBody)
     )
 )]
 pub async fn me(
     State(state): State<AppState>,
     auth: AuthUser,
-) -> Result<Json<MeResponse>, StatusCode> {
+) -> Result<Json<MeResponse>, ApiError> {
     let row = sqlx::query!("select username from app_user where id = $1", auth.id)
         .fetch_optional(&state.pool)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-        .ok_or(StatusCode::UNAUTHORIZED)?;
+        .await?
+        .ok_or_else(ApiError::unauthorized)?;
     Ok(Json(MeResponse {
         username: row.username,
     }))

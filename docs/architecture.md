@@ -98,10 +98,12 @@ Provisioning details: `docs/setup-test-server.md`.
   Hungarian translation; `yy` = two-digit school-year (Sep–Dec belongs to ending year).
 - **CORS**: `CorsLayer::permissive()` — fine for dev; tighten to the known origins before prod.
 - **Body limit**: 100 MiB only on the submit route (nginx `client_max_body_size 100m` matches).
-- **Error handling**: all handlers map DB errors to `StatusCode` (read handlers return 500,
-  write handlers 500/404/409/422 as documented per route). No `unwrap()` in HTTP handlers —
-  see `api/src/terminovnik.rs`, `api/src/documents.rs`. Verbose/structured error bodies are a
-  backlog item (`docs/backlog.md`, ApiError).
+- **Error handling** (ADR-003): success responses are plain payloads (`200`; `201` for
+  document submit); every error response is JSON `{"code","message"}` via `ApiError`
+  (`api/src/error.rs`) — codes `bad_request` / `unauthorized` / `not_found` / `conflict` /
+  `validation_failed` / `internal_error` / `service_unavailable`. No `unwrap()` in HTTP
+  handlers. 500 bodies are generic (no sqlx internals leaked); the detail goes to server
+  logs (tracing is a backlog item).
 
 ## 8. Testing
 

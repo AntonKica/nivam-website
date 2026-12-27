@@ -11,6 +11,7 @@ use sqlx::postgres::PgPool;
 use crate::app::AppState;
 use crate::auth::AuthUser;
 use crate::enums::code_exists;
+use crate::error::{ApiError, ApiJson, ErrorBody};
 use crate::util::{document_name, fmt_ts, school_year_yy, valid_ext};
 
 pub async fn prc_exists(
@@ -104,18 +105,16 @@ pub struct DocumentDelete {
     ),
     responses(
         (status = 200, description = "Submitted documents", body = Vec<DocumentRow>),
-        (status = 404, description = "No pos_round_category entry")
+        (status = 404, description = "No pos_round_category entry", body = ErrorBody),
+        (status = 500, description = "Database error", body = ErrorBody)
     )
 )]
 pub async fn document_list(
     State(state): State<AppState>,
     Path((pos_code, pos_round, pos_category)): Path<(String, String, String)>,
-) -> Result<Json<Vec<DocumentRow>>, StatusCode> {
-    if !prc_exists(&state.pool, &pos_code, &pos_round, &pos_category)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-    {
-        return Err(StatusCode::NOT_FOUND);
+) -> Result<Json<Vec<DocumentRow>>, ApiError> {
+    if !prc_exists(&state.pool, &pos_code, &pos_round, &pos_category).await? {
+        return Err(ApiError::not_found("no pos_round_category entry"));
     }
     let rows = sqlx::query_as!(
         DocumentRowDb,
@@ -129,8 +128,7 @@ pub async fn document_list(
         &pos_category
     )
     .fetch_all(&state.pool)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    .await?;
     Ok(Json(
         rows.into_iter().map(DocumentRow::from).collect::<Vec<_>>(),
     ))
@@ -145,11 +143,13 @@ pub async fn document_list(
         ("pos_category" = String, Path, description = "Category code, e.g. A")
     ),
     responses(
-        (status = 200, description = "Saved document names", body = SubmitResponse),
-        (status = 404, description = "No pos_round_category entry"),
-        (status = 409, description = "Duplicate document (unique constraint)"),
-        (status = 422, description = "Invalid metadata"),
-        (status = 500, description = "Filesystem error")
+        (status = 201, description = "Saved document names", body = SubmitResponse),
+        (status = 400, description = "Malformed multipart", body = ErrorBody),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 404, description = "No pos_round_category entry", body = ErrorBody),
+        (status = 409, description = "Duplicate document (unique constraint)", body = ErrorBody),
+        (status = 422, description = "Invalid metadata", body = ErrorBody),
+        (status = 500, description = "Database or filesystem error", body = ErrorBody)
     )
 )]
 pub async fn document_submit(
@@ -157,27 +157,17 @@ pub async fn document_submit(
     _auth: AuthUser,
     Path((pos_code, pos_round, pos_category)): Path<(String, String, String)>,
     mut mp: Multipart,
-) -> Result<Json<SubmitResponse>, (StatusCode, String)> {
-    let err = |s: StatusCode, m: String| (s, m);
-    let db_err = |e: sqlx::Error| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
-
-    if !prc_exists(&state.pool, &pos_code, &pos_round, &pos_category)
-        .await
-        .map_err(db_err)?
-    {
-        return Err(err(
-            StatusCode::NOT_FOUND,
-            "no pos_round_category entry".into(),
-        ));
+) -> Result<(StatusCode, Json<SubmitResponse>), ApiError> {
+    if !prc_exists(&state.pool, &pos_code, &pos_round, &pos_category).await? {
+        return Err(ApiError::not_found("no pos_round_category entry"));
     }
     let pos_row = sqlx::query!("select abbrev, volume from pos where code = $1", &pos_code)
         .fetch_optional(&state.pool)
-        .await
-        .map_err(db_err)?
-        .ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown pos".into()))?;
+        .await?
+        .ok_or_else(|| ApiError::not_found("unknown pos"))?;
     let abbrev = pos_row
         .abbrev
-        .ok_or_else(|| err(StatusCode::INTERNAL_SERVER_ERROR, "null abbrev".into()))?;
+        .ok_or_else(|| ApiError::internal("null abbrev"))?;
     let volume = pos_row.volume;
     // Filename-safe category code (may be '' e.g. for ijso/ZaSŠ).
     let category_doc = sqlx::query_scalar!(
@@ -186,16 +176,15 @@ pub async fn document_submit(
         &pos_category
     )
     .fetch_optional(&state.pool)
-    .await
-    .map_err(db_err)?
-    .ok_or_else(|| err(StatusCode::NOT_FOUND, "no pos_category entry".into()))?;
+    .await?
+    .ok_or_else(|| ApiError::not_found("no pos_category entry"))?;
 
     let mut files: Vec<(String, Bytes)> = Vec::new();
     let mut metadata: Vec<SubmitMeta> = Vec::new();
     while let Some(field) = mp
         .next_field()
         .await
-        .map_err(|e| err(StatusCode::BAD_REQUEST, e.to_string()))?
+        .map_err(|e| ApiError::bad_request(e.to_string()))?
     {
         match field.name().unwrap_or("") {
             "files" => {
@@ -203,64 +192,50 @@ pub async fn document_submit(
                 let data = field
                     .bytes()
                     .await
-                    .map_err(|e| err(StatusCode::BAD_REQUEST, e.to_string()))?;
+                    .map_err(|e| ApiError::bad_request(e.to_string()))?;
                 files.push((fname, data));
             }
             "metadata" => {
                 let text = field
                     .text()
                     .await
-                    .map_err(|e| err(StatusCode::BAD_REQUEST, e.to_string()))?;
+                    .map_err(|e| ApiError::bad_request(e.to_string()))?;
                 metadata = serde_json::from_str(&text)
-                    .map_err(|e| err(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+                    .map_err(|e| ApiError::validation_failed(e.to_string()))?;
             }
             _ => {}
         }
     }
     if files.is_empty() || metadata.is_empty() {
-        return Err(err(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "need both files and metadata".into(),
-        ));
+        return Err(ApiError::validation_failed("need both files and metadata"));
     }
 
     let yy = school_year_yy();
     let now_ts = Utc::now().naive_utc();
 
-    let mut tx = state.pool.begin().await.map_err(db_err)?;
+    let mut tx = state.pool.begin().await?;
     let mut saved: Vec<String> = Vec::new();
     for m in &metadata {
         if m.file_index >= files.len() {
-            return Err(err(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "file_index out of range".into(),
-            ));
+            return Err(ApiError::validation_failed("file_index out of range"));
         }
         let part = m.document_part.clone().unwrap_or_default();
-        if !part.is_empty()
-            && !code_exists(&mut *tx, "competition_document_part", &part)
-                .await
-                .map_err(db_err)?
-        {
-            return Err(err(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                format!("unknown document_part: {part}"),
-            ));
+        if !part.is_empty() && !code_exists(&mut *tx, "competition_document_part", &part).await? {
+            return Err(ApiError::validation_failed(format!(
+                "unknown document_part: {part}"
+            )));
         }
-        if !code_exists(&mut *tx, "competition_document_type", &m.document_type)
-            .await
-            .map_err(db_err)?
-        {
-            return Err(err(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                format!("unknown document_type: {}", m.document_type),
-            ));
+        if !code_exists(&mut *tx, "competition_document_type", &m.document_type).await? {
+            return Err(ApiError::validation_failed(format!(
+                "unknown document_type: {}",
+                m.document_type
+            )));
         }
         if !valid_ext(&m.document_ext) {
-            return Err(err(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                format!("bad ext: {}", m.document_ext),
-            ));
+            return Err(ApiError::validation_failed(format!(
+                "bad ext: {}",
+                m.document_ext
+            )));
         }
         let name = document_name(
             &abbrev,
@@ -274,10 +249,7 @@ pub async fn document_submit(
             &m.document_ext,
         );
         if saved.contains(&name) {
-            return Err(err(
-                StatusCode::CONFLICT,
-                format!("duplicate in batch: {name}"),
-            ));
+            return Err(ApiError::conflict(format!("duplicate in batch: {name}")));
         }
         let res = sqlx::query!(
             "insert into round_document_submission \
@@ -303,12 +275,9 @@ pub async fn document_submit(
                     .map(|d| d.is_unique_violation())
                     .unwrap_or(false);
                 if is_unique {
-                    return Err(err(
-                        StatusCode::CONFLICT,
-                        "document already submitted".into(),
-                    ));
+                    return Err(ApiError::conflict("document already submitted"));
                 }
-                return Err(db_err(e));
+                return Err(ApiError::from(e));
             }
         }
     }
@@ -320,8 +289,7 @@ pub async fn document_submit(
         &pos_category
     )
     .execute(&mut *tx)
-    .await
-    .map_err(db_err)?;
+    .await?;
     if res.rows_affected() == 0 {
         sqlx::query!(
             "insert into round_category_submission_info \
@@ -332,10 +300,9 @@ pub async fn document_submit(
             &pos_category
         )
         .execute(&mut *tx)
-        .await
-        .map_err(db_err)?;
+        .await?;
     }
-    tx.commit().await.map_err(db_err)?;
+    tx.commit().await?;
 
     let dir = state
         .document_dir
@@ -344,13 +311,16 @@ pub async fn document_submit(
         .join(&pos_category);
     tokio::fs::create_dir_all(&dir)
         .await
-        .map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        .map_err(|_| ApiError::internal("internal error"))?;
     for (i, m) in metadata.iter().enumerate() {
-        if let Err(e) = tokio::fs::write(dir.join(&saved[i]), &files[m.file_index].1).await {
-            return Err(err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()));
+        if tokio::fs::write(dir.join(&saved[i]), &files[m.file_index].1)
+            .await
+            .is_err()
+        {
+            return Err(ApiError::internal("internal error"));
         }
     }
-    Ok(Json(SubmitResponse { saved }))
+    Ok((StatusCode::CREATED, Json(SubmitResponse { saved })))
 }
 
 #[utoipa::path(
@@ -364,22 +334,20 @@ pub async fn document_submit(
     request_body = DocumentDelete,
     responses(
         (status = 200, description = "Row deleted"),
-        (status = 400, description = "No submission info row to update"),
-        (status = 404, description = "No matching row"),
-        (status = 422, description = "Invalid payload")
+        (status = 400, description = "No submission info row to update", body = ErrorBody),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 404, description = "No matching row", body = ErrorBody),
+        (status = 422, description = "Invalid payload", body = ErrorBody),
+        (status = 500, description = "Database error", body = ErrorBody)
     )
 )]
 pub async fn document_delete(
     State(state): State<AppState>,
     _auth: AuthUser,
     Path((pos_code, pos_round, pos_category)): Path<(String, String, String)>,
-    Json(payload): Json<DocumentDelete>,
-) -> Result<StatusCode, StatusCode> {
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    ApiJson(payload): ApiJson<DocumentDelete>,
+) -> Result<StatusCode, ApiError> {
+    let mut tx = state.pool.begin().await?;
     let res = sqlx::query!(
         "delete from round_document_submission \
          where pos_code = $1 and round_code = $2 and category_code = $3 \
@@ -393,10 +361,9 @@ pub async fn document_delete(
         payload.is_hungarian
     )
     .execute(&mut *tx)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    .await?;
     if res.rows_affected() == 0 {
-        return Err(StatusCode::NOT_FOUND);
+        return Err(ApiError::not_found("no matching row"));
     }
     let res = sqlx::query!(
         "update round_category_submission_info set updated_on = now() at time zone 'UTC' \
@@ -406,13 +373,10 @@ pub async fn document_delete(
         &pos_category
     )
     .execute(&mut *tx)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    .await?;
     if res.rows_affected() == 0 {
-        return Err(StatusCode::BAD_REQUEST);
+        return Err(ApiError::bad_request("no submission info row to update"));
     }
-    tx.commit()
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    tx.commit().await?;
     Ok(StatusCode::OK)
 }

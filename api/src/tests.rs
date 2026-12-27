@@ -108,7 +108,7 @@ async fn call(app: &Router, req: Request<Body>) -> (StatusCode, HeaderMap, Value
     let json = if bytes.is_empty() {
         Value::Null
     } else {
-        // error responses are plain-text (StatusCode, String), not JSON
+        // error responses are JSON {"code","message"} (ADR-003); non-JSON fallback stays
         serde_json::from_slice(&bytes)
             .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
     };
@@ -211,8 +211,10 @@ async fn podklady_detail_and_404(pool: PgPool) {
     assert_eq!(json["round_label"], "Domáce kolo");
     assert_eq!(json["category_code"], "A");
     assert_eq!(json["termin"], "1.12.2026");
-    let (status, _, _) = call(&app, get("/api/podklady/xx/dk/A")).await;
+    let (status, _, json) = call(&app, get("/api/podklady/xx/dk/A")).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(json["code"], "not_found");
+    assert!(json["message"].is_string());
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -223,8 +225,9 @@ async fn enum_lookup(pool: PgPool) {
     assert_eq!(status, StatusCode::OK);
     let rows = json.as_array().unwrap();
     assert!(rows.iter().any(|r| r["code"] == "dk"));
-    let (status, _, _) = call(&app, get("/api/enum/bogus")).await;
+    let (status, _, json) = call(&app, get("/api/enum/bogus")).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(json["code"], "not_found");
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -234,8 +237,9 @@ async fn document_list_empty_and_404(pool: PgPool) {
     let (status, _, json) = call(&app, get("/api/document/mo/dk/A")).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(json.as_array().unwrap().len(), 0);
-    let (status, _, _) = call(&app, get("/api/document/mo/xx/A")).await;
+    let (status, _, json) = call(&app, get("/api/document/mo/xx/A")).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(json["code"], "not_found");
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -243,10 +247,11 @@ async fn auth_flow(pool: PgPool) {
     seed(&pool).await;
     let (app, _dir) = test_app(pool);
     // protected route without cookie -> 401
-    let (status, _, _) = call(&app, get("/api/me")).await;
+    let (status, _, json) = call(&app, get("/api/me")).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(json["code"], "unauthorized");
     // wrong password -> 401
-    let (status, _, _) = call(
+    let (status, _, json) = call(
         &app,
         post_json(
             "/api/login",
@@ -256,13 +261,28 @@ async fn auth_flow(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(json["code"], "unauthorized");
     // submit without cookie -> 401
-    let (status, _, _) = call(
+    let (status, _, json) = call(
         &app,
         multipart_submit("[]", "x.pdf", b"x", "nivam_session=bad"),
     )
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(json["code"], "unauthorized");
+    // malformed JSON body -> 400 bad_request (ApiJson rejection, ADR-003)
+    let (status, _, json) = call(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/login")
+            .header("content-type", "application/json")
+            .body(Body::from("{not json"))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(json["code"], "bad_request");
     // good login -> 200 + cookie; me with cookie -> 200
     let cookie = login_cookie(&app).await;
     assert!(cookie.starts_with("nivam_session="));
@@ -288,7 +308,7 @@ async fn document_submit_list_delete(pool: PgPool) {
         multipart_submit(metadata, "tasks.pdf", b"%PDF-1", &cookie),
     )
     .await;
-    assert_eq!(status, StatusCode::OK);
+    assert_eq!(status, StatusCode::CREATED); // submit returns 201 (ADR-003)
     let expected_name = document_name(
         "M",
         76,
@@ -321,17 +341,18 @@ async fn document_submit_list_delete(pool: PgPool) {
     let mut req = multipart_submit(metadata, "tasks.pdf", b"%PDF-1", &cookie);
     *req.uri_mut() = "/api/document/mo/sk/A/submit".parse().unwrap();
     let (status, _, _) = call(&app, req).await;
-    assert_eq!(status, StatusCode::OK);
+    assert_eq!(status, StatusCode::CREATED);
     let (status, _, json) = call(&app, get("/api/round-info/mo/sk/A")).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(json["received_on"], today);
     // duplicate submit -> 409
-    let (status, _, _) = call(
+    let (status, _, json) = call(
         &app,
         multipart_submit(metadata, "tasks.pdf", b"%PDF-1", &cookie),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(json["code"], "conflict");
     // delete -> 200, then list empty, then delete again -> 404
     let (status, _, _) = call(
         &app,
@@ -349,7 +370,7 @@ async fn document_submit_list_delete(pool: PgPool) {
     assert_eq!(status, StatusCode::OK);
     let (_, _, json) = call(&app, get("/api/document/mo/dk/A")).await;
     assert_eq!(json.as_array().unwrap().len(), 0);
-    let (status, _, _) = call(
+    let (status, _, json) = call(
         &app,
         Request::builder()
             .uri("/api/document/mo/dk/A")
@@ -363,6 +384,7 @@ async fn document_submit_list_delete(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(json["code"], "not_found");
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -372,12 +394,14 @@ async fn document_submit_validation(pool: PgPool) {
     let cookie = login_cookie(&app).await;
     // unknown document_type -> 422
     let bad_type = r#"[{"file_index":0,"document_part":"","document_type":"xx","document_ext":"pdf","is_hungarian":false}]"#;
-    let (status, _, _) = call(&app, multipart_submit(bad_type, "a.pdf", b"x", &cookie)).await;
+    let (status, _, json) = call(&app, multipart_submit(bad_type, "a.pdf", b"x", &cookie)).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(json["code"], "validation_failed");
     // invalid ext (non-alphanumeric) -> 422
     let bad_ext = r#"[{"file_index":0,"document_part":"","document_type":"ul","document_ext":"p df","is_hungarian":false}]"#;
-    let (status, _, _) = call(&app, multipart_submit(bad_ext, "a.pdf", b"x", &cookie)).await;
+    let (status, _, json) = call(&app, multipart_submit(bad_ext, "a.pdf", b"x", &cookie)).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(json["code"], "validation_failed");
     // unknown prc -> 404
     let mut req = multipart_submit(
         r#"[{"file_index":0,"document_part":"","document_type":"ul","document_ext":"pdf","is_hungarian":false}]"#,
@@ -386,8 +410,9 @@ async fn document_submit_validation(pool: PgPool) {
         &cookie,
     );
     *req.uri_mut() = "/api/document/mo/xx/A/submit".parse().unwrap();
-    let (status, _, _) = call(&app, req).await;
+    let (status, _, json) = call(&app, req).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(json["code"], "not_found");
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -415,7 +440,7 @@ async fn round_info_update_get_list(pool: PgPool) {
     assert_eq!(json["distributed_on"], "1.12.2026");
     assert!(!json["updated_on"].as_str().unwrap().is_empty());
     // FK violation (unknown prc) -> 404
-    let (status, _, _) = call(
+    let (status, _, json) = call(
         &app,
         post_json(
             "/api/round-info/mo/xx/A",
@@ -425,6 +450,7 @@ async fn round_info_update_get_list(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(json["code"], "not_found");
     // list for the pos -> both rounds present
     let (status, _, json) = call(&app, get("/api/round-info/mo")).await;
     assert_eq!(status, StatusCode::OK);
@@ -445,8 +471,9 @@ async fn read_handlers_db_error_500(pool: PgPool) {
         .await
         .unwrap();
     for uri in ["/api/terminovnik", "/api/podklady/mo/dk/A", "/api/timeline"] {
-        let (status, _, _) = call(&app, get(uri)).await;
+        let (status, _, json) = call(&app, get(uri)).await;
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{uri}");
+        assert_eq!(json["code"], "internal_error", "{uri}");
     }
 }
 

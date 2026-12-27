@@ -1,6 +1,5 @@
 use axum::{
     extract::{Path, State},
-    http::StatusCode,
     response::Json,
 };
 use chrono::NaiveDate;
@@ -8,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::AppState;
 use crate::auth::AuthUser;
+use crate::error::{ApiError, ApiJson, ErrorBody};
 use crate::terminovnik::Submission;
 use crate::util::{fmt_date, fmt_ts};
 
@@ -50,13 +50,14 @@ pub struct RoundInfoRow {
     ),
     responses(
         (status = 200, description = "Submission info row", body = RoundInfoResponse),
-        (status = 404, description = "No row")
+        (status = 404, description = "No row", body = ErrorBody),
+        (status = 500, description = "Database error", body = ErrorBody)
     )
 )]
 pub async fn round_info_get(
     State(state): State<AppState>,
     Path((pos_category, round_code, category_code)): Path<(String, String, String)>,
-) -> Result<Json<RoundInfoResponse>, StatusCode> {
+) -> Result<Json<RoundInfoResponse>, ApiError> {
     let row = sqlx::query_as!(
         Submission,
         "select received_on, distributed_on, updated_on from round_category_submission_info \
@@ -66,9 +67,8 @@ pub async fn round_info_get(
         &category_code
     )
     .fetch_optional(&state.pool)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-    .ok_or(StatusCode::NOT_FOUND)?;
+    .await?
+    .ok_or_else(|| ApiError::not_found("no round info row"))?;
     Ok(Json(RoundInfoResponse {
         pos_code: pos_category,
         round_code,
@@ -87,18 +87,21 @@ pub async fn round_info_get(
         ("round_code" = String, Path, description = "Round code, e.g. dk"),
         ("category_code" = String, Path, description = "Category code, e.g. A")
     ),
+    request_body = RoundInfoUpdate,
     responses(
         (status = 200, description = "Created/updated row", body = RoundInfoResponse),
-        (status = 404, description = "No pos_round_category entry"),
-        (status = 422, description = "Invalid payload")
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 404, description = "No pos_round_category entry", body = ErrorBody),
+        (status = 422, description = "Invalid payload", body = ErrorBody),
+        (status = 500, description = "Database error", body = ErrorBody)
     )
 )]
 pub async fn round_info_update(
     State(state): State<AppState>,
     _auth: AuthUser,
     Path((pos_category, round_code, category_code)): Path<(String, String, String)>,
-    Json(payload): Json<RoundInfoUpdate>,
-) -> Result<Json<RoundInfoResponse>, StatusCode> {
+    ApiJson(payload): ApiJson<RoundInfoUpdate>,
+) -> Result<Json<RoundInfoResponse>, ApiError> {
     let row = sqlx::query_as!(
         Submission,
         "insert into round_category_submission_info \
@@ -116,10 +119,13 @@ pub async fn round_info_update(
     .fetch_one(&state.pool)
     .await
     .map_err(|e| {
-        if e.as_database_error().map(|d| d.is_foreign_key_violation()).unwrap_or(false) {
-            StatusCode::NOT_FOUND
+        if e.as_database_error()
+            .map(|d| d.is_foreign_key_violation())
+            .unwrap_or(false)
+        {
+            ApiError::not_found("no pos_round_category entry")
         } else {
-            StatusCode::INTERNAL_SERVER_ERROR
+            ApiError::from(e)
         }
     })?;
     Ok(Json(RoundInfoResponse {
@@ -135,12 +141,15 @@ pub async fn round_info_update(
 #[utoipa::path(
     get,
     path = "/api/round-info/{pos_category}",
-    responses((status = 200, description = "Round info for all rounds and categories of the pos", body = Vec<RoundInfoRow>))
+    responses(
+        (status = 200, description = "Round info for all rounds and categories of the pos", body = Vec<RoundInfoRow>),
+        (status = 500, description = "Database error", body = ErrorBody)
+    )
 )]
 pub async fn round_info_list(
     State(state): State<AppState>,
     Path(pos_category): Path<String>,
-) -> Result<Json<Vec<RoundInfoRow>>, StatusCode> {
+) -> Result<Json<Vec<RoundInfoRow>>, ApiError> {
     let rows = sqlx::query!(
         "select r.round_code, r.category_code, r.starts_on, r.ends_on, \
                 s.received_on as \"received_on?\", s.distributed_on as \"distributed_on?\", s.updated_on as \"updated_on?\" \
@@ -152,8 +161,7 @@ pub async fn round_info_list(
         &pos_category
     )
     .fetch_all(&state.pool)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    .await?;
     Ok(Json(
         rows.into_iter()
             .map(|r| RoundInfoRow {

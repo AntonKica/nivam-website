@@ -7,9 +7,9 @@ architectural, gets an ADR in `docs/adr/`. Recorded during bootstrap Phase 2.
   plain-text `(StatusCode, String)` error bodies with an `ApiError: IntoResponse`
   (status + structured JSON message), so clients get machine-readable errors.
   Architectural — ADR recommended before implementing.
-  Status (2026-12-27): structure decided in `docs/adr/003-api-error.md` (plain payload
-  on success, 200/201; errors as `{"code","message"}` with a per-status code
-  registry) — implementation next.
+  Status (2026-12-27): DONE — ADR-003 accepted and implemented (`api/src/error.rs`
+  `ApiError` + `ApiJson`; submit returns 201; tests assert `code`); the client
+  `apiErrorMessage` reads the JSON `message`.
 - **i18n (client-side resolution)**: localized text is resolved in the Angular client
   (message catalog keyed by locale, Slovak default); the server stays locale-neutral —
   error `code`s instead of prose (ADR-003), ISO dates instead of sk-SK-formatted

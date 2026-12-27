@@ -1,9 +1,10 @@
-use axum::{extract::State, http::StatusCode, response::Json};
+use axum::{extract::State, response::Json};
 use chrono::NaiveDate;
 use serde::Serialize;
 use std::collections::HashMap;
 
 use crate::app::AppState;
+use crate::error::{ApiError, ErrorBody};
 use crate::util::{capitalize, fmt_date};
 
 #[derive(sqlx::FromRow)]
@@ -84,18 +85,17 @@ fn cell_text(p: &Prc) -> String {
     path = "/api/terminovnik",
     responses(
         (status = 200, description = "Calendar grid with unresolved enum codes", body = TerminovnikResponse),
-        (status = 500, description = "Database error")
+        (status = 500, description = "Database error", body = ErrorBody)
     )
 )]
 pub async fn terminovnik(
     State(state): State<AppState>,
-) -> Result<Json<TerminovnikResponse>, StatusCode> {
+) -> Result<Json<TerminovnikResponse>, ApiError> {
     let pool = &state.pool;
 
     let pos_codes: Vec<String> = sqlx::query!("select code from pos order by volume desc")
         .fetch_all(pool)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .await?
         .into_iter()
         .map(|r| r.code)
         .collect();
@@ -106,8 +106,7 @@ pub async fn terminovnik(
                           when 'kk' then 3 when 'ck' then 4 else 5 end"
     )
     .fetch_all(pool)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .await?
     .into_iter()
     .map(|r| RoundHead {
         label: capitalize(&r.name),
@@ -121,8 +120,7 @@ pub async fn terminovnik(
          from pos_round_category"
     )
     .fetch_all(pool)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    .await?;
 
     let submissions: HashMap<(String, String, String), (NaiveDate, Option<NaiveDate>)> =
         sqlx::query!(
@@ -130,8 +128,7 @@ pub async fn terminovnik(
              from round_category_submission_info"
         )
         .fetch_all(pool)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .await?
         .into_iter()
         .map(|r| {
             (

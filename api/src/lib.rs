@@ -2,6 +2,7 @@ pub mod app;
 pub mod auth;
 pub mod documents;
 pub mod enums;
+pub mod error;
 pub mod podklady;
 pub mod round_info;
 pub mod terminovnik;

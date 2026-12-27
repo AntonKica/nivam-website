@@ -1,0 +1,108 @@
+use axum::{
+    extract::{FromRequest, Request},
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    Json,
+};
+use serde::{de::DeserializeOwned, Serialize};
+
+/// JSON body of every error response (ADR-003): `{"code": "...", "message": "..."}`.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct ErrorBody {
+    /// Stable machine-readable key, one per status class; never renamed once shipped.
+    pub code: String,
+    /// Human-readable fallback text (English); clients may localize via `code` (i18n).
+    pub message: String,
+}
+
+/// Unified handler error (ADR-003): handlers return `Result<T, ApiError>` and the
+/// `AuthUser` extractor rejects with `ApiError`, so no bare `StatusCode` remains.
+#[derive(Debug)]
+pub struct ApiError {
+    pub status: StatusCode,
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl ApiError {
+    pub fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            status,
+            code,
+            message: message.into(),
+        }
+    }
+    pub fn bad_request(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::BAD_REQUEST, "bad_request", message)
+    }
+    pub fn unauthorized() -> Self {
+        Self::new(StatusCode::UNAUTHORIZED, "unauthorized", "unauthorized")
+    }
+    pub fn not_found(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::NOT_FOUND, "not_found", message)
+    }
+    pub fn conflict(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::CONFLICT, "conflict", message)
+    }
+    pub fn validation_failed(message: impl Into<String>) -> Self {
+        Self::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validation_failed",
+            message,
+        )
+    }
+    pub fn internal(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::INTERNAL_SERVER_ERROR, "internal_error", message)
+    }
+    pub fn service_unavailable() -> Self {
+        Self::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "service_unavailable",
+            "service unavailable",
+        )
+    }
+}
+
+impl From<sqlx::Error> for ApiError {
+    fn from(_e: sqlx::Error) -> Self {
+        // the detail goes to the server logs (tracing, backlog item 2); the client
+        // gets a generic message so sqlx internals are not leaked
+        ApiError::internal("internal error")
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        (
+            self.status,
+            Json(ErrorBody {
+                code: self.code.to_string(),
+                message: self.message,
+            }),
+        )
+            .into_response()
+    }
+}
+
+/// `Json<T>` extractor whose rejection is an `ApiError`, so malformed request bodies
+/// also produce the uniform `{code, message}` body (ADR-003).
+pub struct ApiJson<T>(pub T);
+
+impl<S, T> FromRequest<S> for ApiJson<T>
+where
+    S: Send + Sync,
+    T: DeserializeOwned,
+{
+    type Rejection = ApiError;
+
+    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
+        match Json::<T>::from_request(req, state).await {
+            Ok(Json(value)) => Ok(ApiJson(value)),
+            Err(rej) => Err(if rej.status() == StatusCode::UNPROCESSABLE_ENTITY {
+                ApiError::validation_failed(rej.body_text())
+            } else {
+                ApiError::bad_request(rej.body_text())
+            }),
+        }
+    }
+}

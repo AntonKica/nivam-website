@@ -1,6 +1,5 @@
 use axum::{
     extract::{DefaultBodyLimit, FromRef, State},
-    http::StatusCode,
     response::Json,
     routing::{get, post},
     Router,
@@ -15,6 +14,7 @@ use utoipa_swagger_ui::SwaggerUi;
 use crate::auth::{login, logout, me};
 use crate::documents::{document_delete, document_list, document_submit};
 use crate::enums::enum_lookup;
+use crate::error::{ApiError, ErrorBody};
 use crate::podklady::podklady;
 use crate::round_info::{round_info_get, round_info_list, round_info_update};
 use crate::terminovnik::terminovnik;
@@ -43,16 +43,16 @@ pub struct HealthResponse {
     path = "/api/health",
     responses(
         (status = 200, description = "API and database reachable", body = HealthResponse),
-        (status = 503, description = "Database unreachable")
+        (status = 503, description = "Database unreachable", body = ErrorBody)
     )
 )]
-pub async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse>, StatusCode> {
+pub async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse>, ApiError> {
     match sqlx::query_scalar!("select 1::bigint")
         .fetch_one(&state.pool)
         .await
     {
         Ok(_) => Ok(Json(HealthResponse { status: "ok" })),
-        Err(_) => Err(StatusCode::SERVICE_UNAVAILABLE),
+        Err(_) => Err(ApiError::service_unavailable()),
     }
 }
 
@@ -76,6 +76,7 @@ pub async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse
     ),
     components(schemas(
         HealthResponse,
+        crate::error::ErrorBody,
         crate::auth::LoginRequest,
         crate::auth::LoginResponse,
         crate::auth::MeResponse,

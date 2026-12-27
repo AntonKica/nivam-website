@@ -1,8 +1,9 @@
-use axum::{extract::State, http::StatusCode, response::Json};
+use axum::{extract::State, response::Json};
 use chrono::NaiveDate;
 use serde::Serialize;
 
 use crate::app::AppState;
+use crate::error::{ApiError, ErrorBody};
 use crate::util::capitalize;
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -38,12 +39,10 @@ struct TimelineRow {
     path = "/api/timeline",
     responses(
         (status = 200, description = "All pos_round_category rows with ISO dates; bucketing is done client-side", body = Vec<TimelineEntry>),
-        (status = 500, description = "Database error")
+        (status = 500, description = "Database error", body = ErrorBody)
     )
 )]
-pub async fn timeline(
-    State(state): State<AppState>,
-) -> Result<Json<Vec<TimelineEntry>>, StatusCode> {
+pub async fn timeline(State(state): State<AppState>) -> Result<Json<Vec<TimelineEntry>>, ApiError> {
     let rows = sqlx::query_as!(
         TimelineRow,
         "select p.code as pos_code, p.human_code, r.code as round_code, r.name as round_label, \
@@ -59,8 +58,7 @@ pub async fn timeline(
            prc.category_code"
     )
     .fetch_all(&state.pool)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    .await?;
     let iso = |d: &NaiveDate| d.format("%Y-%m-%d").to_string();
     Ok(Json(
         rows.into_iter()

@@ -1,6 +1,6 @@
 # ADR-003: `ApiError` — structured JSON error bodies; plain payloads on success
 
-- Status: proposed (2026-12-27)
+- Status: accepted (2026-12-27)
 - Context: handlers today return bare `StatusCode` (empty body) or, only in
   `api/src/documents.rs::document_submit`, plain-text `(StatusCode, String)` bodies.
   The Angular client formats errors as `status + ' ' + body`

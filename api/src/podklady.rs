@@ -1,11 +1,11 @@
 use axum::{
     extract::{Path, State},
-    http::StatusCode,
     response::Json,
 };
 use serde::Serialize;
 
 use crate::app::AppState;
+use crate::error::{ApiError, ErrorBody};
 use crate::terminovnik::{Pos, Prc};
 use crate::util::{capitalize, fmt_date};
 
@@ -27,28 +27,26 @@ pub struct PodkladyResponse {
     ),
     responses(
         (status = 200, description = "Submission status", body = PodkladyResponse),
-        (status = 404, description = "Unknown pos/round/category"),
-        (status = 500, description = "Database error")
+        (status = 404, description = "Unknown pos/round/category", body = ErrorBody),
+        (status = 500, description = "Database error", body = ErrorBody)
     )
 )]
 pub async fn podklady(
     State(state): State<AppState>,
     Path((pos_code, pos_round, pos_category)): Path<(String, String, String)>,
-) -> Result<Json<PodkladyResponse>, StatusCode> {
+) -> Result<Json<PodkladyResponse>, ApiError> {
     let pos = sqlx::query_as!(
         Pos,
         "select code, name, volume from pos where code = $1",
         &pos_code
     )
     .fetch_optional(&state.pool)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-    .ok_or(StatusCode::NOT_FOUND)?;
+    .await?
+    .ok_or_else(|| ApiError::not_found("unknown pos"))?;
     let round = sqlx::query!("select code, name from round where code = $1", &pos_round)
         .fetch_optional(&state.pool)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-        .ok_or(StatusCode::NOT_FOUND)?;
+        .await?
+        .ok_or_else(|| ApiError::not_found("unknown round"))?;
     let prc = sqlx::query_as!(
         Prc,
         "select pos_code, round_code, category_code, starts_on, ends_on, is_do \
@@ -59,8 +57,7 @@ pub async fn podklady(
         &pos_category
     )
     .fetch_optional(&state.pool)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    .await?;
 
     let termin = match &prc {
         Some(p) => match &p.ends_on {
