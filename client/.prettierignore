@@ -1,3 +1,4 @@
 dist/
 dist-ng/
 node_modules/
+src/app/core/version.ts

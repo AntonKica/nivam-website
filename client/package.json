@@ -4,9 +4,13 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "prestart": "node scripts/gen-version.mjs",
     "start": "ng serve",
+    "prewatch": "node scripts/gen-version.mjs",
     "watch": "ng build --watch --configuration development",
+    "prebuild": "node scripts/gen-version.mjs",
     "build": "ng build",
+    "pretest": "node scripts/gen-version.mjs",
     "test": "vitest run",
     "format": "prettier --write \"src/**/*\"",
     "format:check": "prettier --check \"src/**/*\""
