@@ -165,7 +165,26 @@ sudo systemctl enable --now certbot-renew.timer 2>/dev/null || \
 ## 9. Deploy
 
 Deployment is manual: one script on the server, run over SSH from your dev
-machine. It pulls, migrates, builds, restarts and health-checks.
+machine. It checks out a release **tag** (never a branch head), migrates, builds,
+restarts and health-checks.
+
+### Releases & tags
+
+Tag convention (canonical in `AGENTS.md` §6/§8): test deploys are annotated
+`test-YYYYMMDD-N` tags (N starts at 1, increments per day) created on the `test`
+branch; prod releases are annotated `prod-vX.Y.Z` tags on the `prod` branch. Never
+tag `main`. Initial tag for what is currently deployed on test:
+`git tag -a test-20261227-1 d5d8df82046d191cf0dedea5a573cffd7e110787 && git push origin test-20261227-1`.
+
+```bash
+git switch test && git merge main
+git tag -a "test-$(date +%Y%m%d)-1" -m "deploy to test"
+git push origin test "test-$(date +%Y%m%d)-1"
+```
+
+`deploy-test.sh` deploys the newest `test-*` tag by creatordate; pass a tag explicitly
+to roll back: `deploy-test.sh test-20261227-1`. The tag lands in the build id via
+`git describe --tags` (docs/005-build-identification/).
 
 One-time install of the script (as root, from the repo on the server or copied over):
 
@@ -186,10 +205,11 @@ psql "$DATABASE_URL" -c "insert into app_user (username, password_hash) values (
 psql "$DATABASE_URL" -c "insert into app_user_role (user_id, role_code, pos_code) select id, 'administrator', '' from app_user where username = 'admin' on conflict do nothing"
 ```
 
-Every later deploy (after pushing to CodeBerg):
+Every later deploy (after pushing the `test` branch and its tag to CodeBerg):
 
 ```bash
-ssh nivam-test@test.nivam-ulohy.online /usr/local/sbin/deploy-test.sh
+ssh nivam-test@test.nivam-ulohy.online /usr/local/sbin/deploy-test.sh            # newest test-* tag
+ssh nivam-test@test.nivam-ulohy.online /usr/local/sbin/deploy-test.sh <tag>      # explicit tag / rollback
 ```
 
 The script ends with health checks: `systemctl is-active` (alive/dead),

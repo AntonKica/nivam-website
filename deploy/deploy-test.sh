@@ -1,12 +1,16 @@
 #!/bin/sh
 # deploy-test.sh — manual deploy on the test server (test.nivam-ulohy.online).
+# Releases are tags, not branch heads (AGENTS.md §6/§8): test-YYYYMMDD-N, annotated,
+# created on the test branch after merging main into it (see docs/setup-test-server.md §9).
 # Install once during one-time setup:
 #   sudo cp deploy/deploy-test.sh /usr/local/sbin/deploy-test.sh
 #   sudo chown root:nivam-test /usr/local/sbin/deploy-test.sh && sudo chmod 750 /usr/local/sbin/deploy-test.sh
 # Run from your dev machine:
-#   ssh nivam-test@test.nivam-ulohy.online /usr/local/sbin/deploy-test.sh          # normal deploy
-#   ssh nivam-test@test.nivam-ulohy.online /usr/local/sbin/deploy-test.sh --seed   # first deploy only
-# Rollback: copy the .bak binary back and restart, or git checkout <prev-sha> and rerun.
+#   ssh nivam-test@test.nivam-ulohy.online /usr/local/sbin/deploy-test.sh            # newest test-* tag
+#   ssh nivam-test@test.nivam-ulohy.online /usr/local/sbin/deploy-test.sh <tag>      # explicit tag (e.g. rollback)
+#   ssh nivam-test@test.nivam-ulohy.online /usr/local/sbin/deploy-test.sh --seed     # first deploy only
+#   (--seed and a tag can be combined: deploy-test.sh --seed <tag>)
+# Rollback: rerun with the previous tag, or copy the .bak binary back and restart.
 set -eu
 
 APP=/srv/nivam/app
@@ -17,10 +21,22 @@ ENV_FILE=/etc/nivam/api-test.env
 [ -f "$ENV_FILE" ] || { echo "not the test server: $ENV_FILE missing" >&2; exit 1; }
 set -a; . "$ENV_FILE"; set +a   # DATABASE_URL, DOCUMENT_DIR, API_BIND, SESSION_SECRET
 
+SEED=0
+TAG=${1:-}
+if [ "${1:-}" = "--seed" ]; then SEED=1; TAG=${2:-}; fi
+
 cd "$APP"
 # the repo is owned by nivam-test — run git as that user, otherwise git aborts
 # with "detected dubious ownership"
-sudo -i -u nivam-test git -C "$APP" pull
+sudo -i -u nivam-test git -C "$APP" fetch --tags --quiet
+if [ -z "$TAG" ]; then
+  # newest test-* tag by creation date (name sort would break at ...-10 vs ...-2)
+  TAG=$(sudo -i -u nivam-test git -C "$APP" for-each-ref --sort=-creatordate \
+        --format='%(refname:short)' 'refs/tags/test-*' | head -n 1)
+fi
+[ -n "$TAG" ] || { echo "no test-* tag found (fetch tags from the remote first)" >&2; exit 1; }
+echo "deploying $TAG"
+sudo -i -u nivam-test git -C "$APP" checkout --quiet --detach "$TAG"
 
 # stop the API before migrating so the old binary never runs against a
 # half-migrated schema; on any failure below the trap restarts it and aborts
@@ -29,7 +45,7 @@ trap 'rc=$?; if [ $rc -ne 0 ]; then echo "deploy failed (rc=$rc), restarting niv
 
 # migrations on every deploy; seed only on first deploy (--seed)
 sqlx migrate run --source api/migrations
-if [ "${1:-}" = "--seed" ]; then
+if [ "$SEED" = "1" ]; then
   make -e db-migrate db-seed   # -e: let DATABASE_URL from the env file override the Makefile
 fi
 

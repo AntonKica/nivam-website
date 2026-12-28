@@ -205,7 +205,17 @@ Per task:
    rebase + merge is always safe), merge into `main`, delete the branch. Never push
    unless explicitly asked. To release: merge `main` into `test` and tag
    `test-YYYYMMDD-N` (deploy to test server); for prod, merge `test` into `prod` and tag
-   `prod-vX.Y.Z`.
+   `prod-vX.Y.Z`. Tags are annotated, created on the env branch, and pushed — never tag
+   `main` directly (index `N` starts at 1 and increments per day):
+   ```bash
+   git switch test && git merge main
+   git tag -a "test-$(date +%Y%m%d)-1" -m "deploy to test" && git push origin test "test-$(date +%Y%m%d)-1"
+   # prod:
+   git switch prod && git merge test
+   git tag -a prod-v1.2.3 -m "release 1.2.3" && git push origin prod prod-v1.2.3
+   ```
+   The deploy script picks the newest env tag by creatordate (or an explicit tag argument
+   for rollback) — see `deploy/deploy-test.sh` and `docs/setup-test-server.md` §9.
 
 Interaction loop per task: branch → task described → solution proposed → review →
 resolve → implement → verify → approve → merge → next task.
