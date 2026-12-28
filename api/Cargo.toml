@@ -19,6 +19,11 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 utoipa = { version = "5", features = ["axum_extras"] }
 utoipa-swagger-ui = { version = "9", features = ["axum"] }
 
+# build.rs uses chrono for the UTC build timestamp (docs/005-build-identification/);
+# default features include `clock`, needed for `Utc::now()`.
+[build-dependencies]
+chrono = "0.4"
+
 # dev-only: the `migrate` feature enables `#[sqlx::test(migrations = ...)]`.
 # `macros` is a main dependency (ADR-001: compile-time-checked query! macros).
 [dev-dependencies]

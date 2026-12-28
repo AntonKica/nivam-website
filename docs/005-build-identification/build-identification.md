@@ -6,12 +6,11 @@ UTC build timestamp `YYYYMMDDHHMM`; the full build id is `{git}-{built}`.
 
 ## API
 
-- `api/build.rs` (auto-detected build script, no extra dependencies) sets
-  `NIVAM_GIT_DESCRIBE` (`git describe --tags --always --dirty`; `"unknown"` when git
+- `api/build.rs` (auto-detected build script; chrono build-dependency for the timestamp)
+  sets `NIVAM_GIT_DESCRIBE` (`git describe --tags --always --dirty`; `"unknown"` when git
   metadata is absent, e.g. a source tarball) and `NIVAM_BUILD_TS` (UTC now as
-  `YYYYMMDDHHMM`, computed with a small civil-from-days conversion so no chrono
-  build-dependency is needed). No `rerun-if-changed` directives on purpose: the script
-  re-runs whenever any package file changes, keeping the `-dirty` suffix correct.
+  `YYYYMMDDHHMM`). No `rerun-if-changed` directives on purpose: the script re-runs
+  whenever any package file changes, keeping the `-dirty` suffix correct.
 - `app.rs::health` (`GET /api/health`) returns
   `{status, version, git, built, build}` — `version` = `CARGO_PKG_VERSION`,
   `build` = `{git}-{built}`; `option_env!` falls back to `"dev"` if unset.
