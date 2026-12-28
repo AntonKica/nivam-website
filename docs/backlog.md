@@ -73,17 +73,6 @@ history + `docs/adr/` (ADR-001/002/003/004) + `docs/architecture.md`.
   create the initial tags for what is currently deployed, switch the deploy scripts to
   tag checkout (newest env tag or explicit argument), document the convention in one
   canonical place (AGENTS.md + deploy script header), and consider protecting release tags.
-- **Build identification**: neither the API nor the client build carries an identifier, so it
-  is hard to verify which build is actually running (or served to the browser). Proposal:
-  - API: `/api/health` returns `{status, version, git_sha, built_at}` — `CARGO_PKG_VERSION`
-    plus the git sha / build time injected at build time (e.g. `option_env!("GIT_SHA")` set
-    by the deploy script from the checked-out tag, fallback `"dev"` locally).
-  - Client: footer (or header) in `client/src/app/app.html` shows the client build
-    identifier — a generated `version.ts` (prebuild script writing package version + git
-    sha/tag into `client/src/`), so it is verifiable from the browser without calling the
-    API; the API version is visible via `/api/health`.
-  - Tests: health response shape includes the new fields; client spec asserts the footer
-    renders the identifier.
 - **Show who changed a row (UI)**: today only the change *date* is displayed —
   `round_category_submission_info.updated_on` as "Posledná zmena" on the podklady page
   (`client/src/app/podklady/podklady.html`), plus per-document `updated_on` in

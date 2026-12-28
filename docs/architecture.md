@@ -185,6 +185,8 @@ Provisioning details: `docs/setup-test-server.md`.
 - `docs/003-client/` — client responsibility map (Angular app: core layer, routed
   pages, nginx SPA fallback).
 - `docs/004-roles/` — role model & route permission matrix.
+- `docs/005-build-identification/` — build id (`git describe` + UTC `YYYYMMDDHHMM`) in
+  the API (`/api/health` via `api/build.rs`) and client (generated `version.ts`, footer).
 - `docs/adr/` — decision records (ADR-001 compile-time SQL, ADR-002 lib+bin split,
   ADR-003 ApiError, ADR-004 role model).
 - `docs/001-api-main/` was removed (2026-12-27, backlog item 6): it mapped the pre-split

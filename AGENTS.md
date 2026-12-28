@@ -72,6 +72,12 @@ document submissions, timelines.
   `client/proxy.conf.json`. Pages are routed standalone components in
   `client/src/app/<page>/` (view-model logic in pure sibling modules + vitest specs;
   routes in `app.routes.ts`).
+- Build identification (`docs/005-build-identification/`): `api/build.rs` embeds
+  `git describe --tags --always --dirty` + UTC `YYYYMMDDHHMM` into the binary, exposed
+  via `GET /api/health` (`{status, version, git, built, build}`); the client runs
+  `scripts/gen-version.mjs` via the `prebuild`/`prestart`/`pretest`/`prewatch` npm
+  scripts to generate the gitignored `src/app/core/version.ts` (`CLIENT_BUILD`), shown
+  in the root-component footer.
 
 ### Docs stay in sync
 

@@ -195,7 +195,9 @@ ssh nivam-test@test.nivam-ulohy.online /usr/local/sbin/deploy-test.sh
 The script ends with health checks: `systemctl is-active` (alive/dead),
 `curl http://127.0.0.1:3000/api/health` (process + DB) and
 `curl https://test.nivam-ulohy.online/api/health` (through nginx + TLS).
-`GET /api/health` runs `SELECT 1`: 200 `{"status":"ok"}`, 503 if the DB is down.
+`GET /api/health` runs `SELECT 1`: 200 `{"status":"ok","version","git","built","build"}`,
+503 if the DB is down. `build` = `{git}-{built}` — the build identifier
+(`docs/005-build-identification/`); on the server it reflects the checked-out tag/sha.
 
 Rollback: `cp /srv/nivam/build/api/release/nivam-api.bak /srv/nivam/build/api/release/nivam-api && sudo systemctl restart nivam-api-test`,
 or `git -C /srv/nivam/app checkout <prev-sha>` and rerun the deploy script.
