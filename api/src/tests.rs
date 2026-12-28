@@ -262,7 +262,14 @@ async fn health_ok(pool: PgPool) {
     let (app, _dir) = test_app(pool);
     let (status, _, json) = call(&app, get("/api/health")).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(json, json!({"status": "ok"}));
+    assert_eq!(json["status"], "ok");
+    assert_eq!(json["version"], env!("CARGO_PKG_VERSION"));
+    let git = json["git"].as_str().unwrap();
+    let built = json["built"].as_str().unwrap();
+    assert!(!git.is_empty());
+    assert_eq!(built.len(), 12);
+    assert!(built.chars().all(|c| c.is_ascii_digit()));
+    assert_eq!(json["build"], format!("{git}-{built}"));
 }
 
 #[sqlx::test(migrations = "./migrations")]

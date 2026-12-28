@@ -53,6 +53,15 @@ impl FromRef<AppState> for Key {
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct HealthResponse {
     status: &'static str,
+    /// `CARGO_PKG_VERSION`.
+    version: &'static str,
+    /// `git describe --tags --always --dirty` at build time (`build.rs`); "unknown" without
+    /// git metadata, "dev" if the env var was not set at compile time.
+    git: &'static str,
+    /// UTC build time as YYYYMMDDHHMM (`build.rs`); "dev" if the env var was not set.
+    built: &'static str,
+    /// Full build identifier: `{git}-{built}` (docs/005-build-identification/).
+    build: String,
 }
 
 #[utoipa::path(
@@ -68,7 +77,17 @@ pub async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse
         .fetch_one(&state.pool)
         .await
     {
-        Ok(_) => Ok(Json(HealthResponse { status: "ok" })),
+        Ok(_) => {
+            let git = option_env!("NIVAM_GIT_DESCRIBE").unwrap_or("dev");
+            let built = option_env!("NIVAM_BUILD_TS").unwrap_or("dev");
+            Ok(Json(HealthResponse {
+                status: "ok",
+                version: env!("CARGO_PKG_VERSION"),
+                git,
+                built,
+                build: format!("{git}-{built}"),
+            }))
+        }
         Err(_) => Err(ApiError::service_unavailable()),
     }
 }
