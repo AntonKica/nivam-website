@@ -77,3 +77,8 @@ history + `docs/adr/` (ADR-001/002/003/004) + `docs/architecture.md`.
   ADR-004), extend the wire types + podklady/timeline UI to render the username. Decide
   whether `round_document_submission` rows also get `updated_by` (they are rewritten on
   every submit, so the info row may be sufficient).
+- **Review git commit process and fixing of already-committed changes via fixup**: review
+  the commit process in AGENTS.md §7 together with the user: when
+  `git commit --fixup` + `git rebase --autosquash` is appropriate for changes already
+  committed on an unpushed feature branch, when separate per-category commits are
+  required, and how the agent should ask before any git write.

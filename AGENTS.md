@@ -2,6 +2,11 @@
 
 Entry point for anyone (human or agent) working in this repo. Read this first.
 
+## 0. Scope of action
+
+You shall do only what you are asked to, when in doubt, state it and ask explicitly so
+that I can clarify for you what to do next.
+
 ## 1. Overview
 
 Nivam website: management of POS (predmetová olympiáda) competitions — rounds, categories,
