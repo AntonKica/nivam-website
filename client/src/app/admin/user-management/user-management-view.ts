@@ -343,12 +343,14 @@ export interface RoleMappingCsvResult {
 }
 
 /**
- * Parse the role-mapping csv (header `username,pos_code,category_list,is_chairman`).
+ * Parse the role-mapping csv (required columns `username,pos_code,category_list,is_chairman`
+ * — presence-only header check, any order, extra columns ignored).
  * Replace semantics: starts from an empty entry per known pos, so poses absent from the
  * file end up empty. Per-row validation: known username/pos/category, is_chairman in
- * {true,false}, chairman without categories, non-empty category_list for leaders, no
- * duplicate categories, no duplicate (username,pos) rows, one chairman per pos, one pos
- * per user. Returns mapping=null when the file or any row is invalid (whole-file rejection).
+ * {true,false}, at least one of is_chairman/category_list set — a row MAY set both (the user
+ * becomes chairman AND author_leader of that pos; the server accepts that), no duplicate
+ * categories, no duplicate (username,pos) rows, one chairman per pos, one pos per user.
+ * Returns mapping=null when the file or any row is invalid (whole-file rejection).
  */
 export function parseRoleMappingCsv(
   text: string,
@@ -391,14 +393,6 @@ export function parseRoleMappingCsv(
     }
     const isChairman = chairmanRaw === 'true';
     const categories = categoryList === '' ? [] : categoryList.split(' ').filter((c) => c !== '');
-    if (isChairman && categories.length > 0) {
-      errors.push({
-        row,
-        field: 'category_list',
-        message: 'predseda (is_chairman=true) nesmie mať kategórie',
-      });
-      return;
-    }
     if (!isChairman && categories.length === 0) {
       errors.push({
         row,
@@ -447,7 +441,8 @@ export function parseRoleMappingCsv(
         return;
       }
       entry.chairman = user.id;
-    } else {
+    }
+    if (categories.length > 0) {
       // (username,pos) pairs are unique — duplicates were rejected above
       entry.leaders.push({ user_id: user.id, categories: [...categories] });
     }

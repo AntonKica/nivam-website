@@ -422,9 +422,9 @@ export interface CsvRowError {
 }
 
 export interface CsvParseResult {
-  /** Parsed rows (without the header); empty when the file has no data rows. */
+  /** Data rows (without the header) extracted to the required columns in `required` order. */
   rows: string[][];
-  /** File-level error (bad header, unbalanced quotes, wrong column count...) — when set, rows is unusable. */
+  /** File-level error (missing required column, unbalanced quotes, empty file) — when set, rows is unusable. */
   fileError: string | null;
   /** Per-row errors (row = 1-based file line; the header is row 1). */
   errors: CsvRowError[];
@@ -492,12 +492,15 @@ export function parseCsvRows(text: string): string[][] | null {
 }
 
 /**
- * Parse a csv with an expected header (`expected` columns, exact names, order matters).
- * - fileError: header mismatch or unparsable text; rows then empty.
- * - errors: per-row errors only for rows with a wrong column count (other validation
- *   happens in the typed parse helpers below).
+ * Parse a csv whose header must CONTAIN the required columns (`required`, matched by
+ * trimmed name, first occurrence wins — any order). Extra columns are ignored. Returned
+ * rows are extracted to the required columns in `required` order.
+ * - fileError: a required column missing from the header, unparsable text, or empty file;
+ *   rows then empty.
+ * - errors: per-row errors only for rows too short to contain every required column (other
+ *   validation happens in the typed parse helpers below).
  */
-export function parseCsv(text: string, expectedHeader: string[]): CsvParseResult {
+export function parseCsv(text: string, required: string[]): CsvParseResult {
   const rows = parseCsvRows(text);
   if (rows === null) {
     return { rows: [], fileError: 'Neplatný CSV: neukončené úvodzovky', errors: [] };
@@ -505,29 +508,34 @@ export function parseCsv(text: string, expectedHeader: string[]): CsvParseResult
   if (rows.length === 0) {
     return { rows: [], fileError: 'Prázdny súbor', errors: [] };
   }
-  const header = rows[0];
-  if (
-    header.length !== expectedHeader.length ||
-    header.some((h, i) => h.trim() !== expectedHeader[i])
-  ) {
+  const header = rows[0].map((h) => h.trim());
+  const colIdx: number[] = [];
+  const missing: string[] = [];
+  required.forEach((col) => {
+    const idx = header.indexOf(col);
+    if (idx === -1) missing.push(col);
+    else colIdx.push(idx);
+  });
+  if (missing.length > 0) {
     return {
       rows: [],
-      fileError: `Nesprávna hlavička: očakávaná ${expectedHeader.join(',')}, nájdená ${header.join(',')}`,
+      fileError: `Chýbajú povinné stĺpce: ${missing.join(', ')} (nájdená hlavička: ${header.join(',')})`,
       errors: [],
     };
   }
+  const maxIdx = Math.max(...colIdx);
   const errors: CsvRowError[] = [];
   const out: string[][] = [];
   rows.slice(1).forEach((r, idx) => {
     if (r.length === 1 && r[0] === '') return; // skip blank lines, keep original row numbers
-    if (r.length !== expectedHeader.length) {
+    if (r.length <= maxIdx) {
       errors.push({
         row: idx + 2,
         field: '',
-        message: `nesprávny počet stĺpcov (${r.length}, očakávaných ${expectedHeader.length})`,
+        message: `príliš málo stĺpcov (${r.length}, potrebných aspoň ${maxIdx + 1})`,
       });
     } else {
-      out.push(r);
+      out.push(colIdx.map((i) => r[i]));
     }
   });
   return { rows: out, fileError: null, errors };

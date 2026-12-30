@@ -537,10 +537,24 @@ describe('parseCsvRows (docs/008 dialect: comma, RFC 4180 quotes, UTF-8 BOM)', (
 });
 
 describe('parseCsv', () => {
-  it('rejects a wrong header as fileError', () => {
+  it('rejects a header missing a required column as fileError', () => {
     const r = parseCsv('user\nx\n', ['username']);
-    expect(r.fileError).toContain('Nesprávna hlavička');
+    expect(r.fileError).toContain('Chýbajú povinné stĺpce: username');
     expect(r.rows).toEqual([]);
+  });
+  it('accepts extra columns and any column order (presence-only check)', () => {
+    const r = parseCsv('note,username,extra\nx,alice,1\ny,bob,2\n', ['username']);
+    expect(r.fileError).toBeNull();
+    expect(r.errors).toEqual([]);
+    expect(r.rows).toEqual([['alice'], ['bob']]);
+  });
+  it('extracts required columns by header position, ignoring extras', () => {
+    const r = parseCsv(
+      'is_chairman,username,pos_code,category_list,note\nfalse,leader,mo,"A B",x\n',
+      ['username', 'pos_code', 'category_list', 'is_chairman'],
+    );
+    expect(r.fileError).toBeNull();
+    expect(r.rows).toEqual([['leader', 'mo', 'A B', 'false']]);
   });
   it('rejects an empty file and unbalanced quotes', () => {
     expect(parseCsv('', ['username']).fileError).toBe('Prázdny súbor');
@@ -552,11 +566,17 @@ describe('parseCsv', () => {
     expect(r.rows).toEqual([['a'], ['b']]);
     expect(r.errors).toEqual([]);
   });
-  it('reports a wrong column count per row with the 1-based file line number', () => {
+  it('reports rows too short for the required columns (1-based file line)', () => {
     const r = parseCsv('a,b\n1,2\n3\n', ['a', 'b']);
     expect(r.rows).toEqual([['1', '2']]);
     expect(r.errors).toEqual([
-      { row: 3, field: '', message: expect.stringContaining('počet stĺpcov') },
+      { row: 3, field: '', message: expect.stringContaining('málo stĺpcov') },
     ]);
+  });
+  it('ignores extra fields in data rows beyond the required columns', () => {
+    const r = parseCsv('username,note\nalice,x,y,z\n', ['username']);
+    expect(r.fileError).toBeNull();
+    expect(r.rows).toEqual([['alice']]);
+    expect(r.errors).toEqual([]);
   });
 });

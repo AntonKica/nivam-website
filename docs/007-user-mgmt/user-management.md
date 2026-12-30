@@ -118,8 +118,9 @@ role, 401 without session; errors are ADR-003 `{code,message}`)
   kept in edit mode (the failed PUT wrote nothing — validation happens before any write), so
   the user can adjust and submit again. "Importovať CSV" (docs/008) validates each row
   client-side against the loaded users/poses/categories (unknown username/pos/category,
-  cross-pos user, second chairman, duplicate row, chairman+categories ⇒ per-row errors reject
-  the whole file and keep the draft); on success the imported mapping REPLACES the whole
+  cross-pos user, second chairman, duplicate row, empty row ⇒ per-row errors reject the
+  whole file and keep the draft; a row may set both chairman and categories — chairman +
+  author_leader of one pos); on success the imported mapping REPLACES the whole
   draft and enters edit mode without submitting. Template-download button included.
 - `/activate/{token}` — anon page (`activate/`): GET check → show username + password form
   (client-side policy check) → POST activate → show the auth bar for login (there is no

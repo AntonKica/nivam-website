@@ -18,8 +18,10 @@ converted offline). Resolves the backlog "CSV import" item.
 ## Decisions (2026-12-30)
 
 - **Dialect** (both imports): comma-delimited, RFC 4180 quoting, UTF-8 (BOM stripped if
-  present). Inside `category_list` the entries are separated by a **single space**, e.g.
-  `alice,MO,"A B C",false` — field order: `username,pos_code,category_list,is_chairman`.
+  present). The header check is **permissive**: the required columns must be present (any
+  order, first occurrence wins); extra columns are ignored. Inside `category_list` the
+  entries are separated by a **single space**, e.g. `alice,mo,"A B C",false` — columns:
+  `username,pos_code,category_list,is_chairman`.
 - **Template download**: both import UIs get a button that downloads a ready-made
   template csv (generated client-side, no server round-trip): `users-template.csv` =
   `username\nexample_user\n`; `role-mapping-template.csv` =
@@ -28,8 +30,9 @@ converted offline). Resolves the backlog "CSV import" item.
   per user** (each user goes straight to `pending_activation`).
 - **Role-mapping csv columns**: `username`, `pos_code`, `category_list`, `is_chairman`
   (`true`/`false`, case-insensitive, empty = false). `is_chairman=true` ⇒ chairman of that
-  pos (category_list must be empty); `category_list` non-empty ⇒ author_leader with those
-  categories (`is_chairman` must be false/empty). Both set ⇒ row error.
+  pos; `category_list` non-empty ⇒ author_leader with those categories. **Both may be set
+  in one row** ⇒ the user becomes chairman AND author_leader of that pos (accepted
+  server-side: one pos per user, one chairman per pos). A row with neither ⇒ row error.
 - **Replace scope**: the **whole mapping** — every pos table is replaced by the csv
   content; poses absent from the csv end up with no chairman and no leaders.
 - **No new user endpoint**: the existing `POST /api/users` is changed to accept a **list**
@@ -99,11 +102,12 @@ converted offline). Resolves the backlog "CSV import" item.
   `users` (by username), `poses` (pos_code) and `posCats` (category_list).
   Import-time rules (any violation ⇒ **reject the whole file**, show per-row errors, keep
   the current draft untouched):
-  - header mismatch ⇒ file-level error;
+  - a required column missing from the header ⇒ file-level error (extra columns ignored);
   - unknown username / unknown pos_code / unknown category for that pos ⇒ row error;
   - same username under two different pos_codes ⇒ row error (cross-pos role, 409 server-side);
   - two chairmen for the same pos, or duplicate (username, pos_code) row ⇒ row error;
-  - `is_chairman=true` with non-empty category_list ⇒ row error.
+  - a row with neither `is_chairman=true` nor categories ⇒ row error; a row MAY set both
+    (chairman + author_leader of the same pos).
   On success: **replace the whole draft** with the imported mapping (still editable) and
   enter edit mode; "Uložiť zmeny" submits **one** `PUT /api/role-mapping` with all poses.
 
@@ -130,7 +134,8 @@ converted offline). Resolves the backlog "CSV import" item.
   re-inserts; poses absent from `poses` are emptied. `ensure_role_free_for_pos` was removed
   (the whole-mapping replace makes the per-pos DB-level check moot; the payload-level
   one-pos-per-user rule is `claim_pos` → 409).
-- Client: `parseCsvRows`/`parseCsv` in `client/src/app/core/pure.ts` (dialect above);
+- Client: `parseCsvRows`/`parseCsv` in `client/src/app/core/pure.ts` (dialect above;
+  presence-only header check, extra columns ignored);
   `parseUserCsv`/`parseRoleMappingCsv` + header/template constants in
   `client/src/app/admin/user-management/user-management-view.ts`; `apiRowErrors` in
   `core/api-wire.ts`; `downloadTextFile` in `core/download.ts`. User page: the create form

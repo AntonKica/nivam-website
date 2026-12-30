@@ -259,10 +259,16 @@ describe('parseUserCsv', () => {
     expect(r.errors).toEqual([]);
     expect(r.users).toEqual([{ username: 'alice' }, { username: 'bob' }]);
   });
-  it('rejects a wrong header as fileError', () => {
+  it('rejects a header missing the required column as fileError', () => {
     const r = parseUserCsv('name\nalice\n');
-    expect(r.fileError).toContain('Nesprávna hlavička');
+    expect(r.fileError).toContain('Chýbajú povinné stĺpce: username');
     expect(r.users).toEqual([]);
+  });
+  it('accepts extra columns in any order (presence-only header check)', () => {
+    const r = parseUserCsv('note,username,extra\nx,alice,1\ny,bob,2\n');
+    expect(r.fileError).toBeNull();
+    expect(r.errors).toEqual([]);
+    expect(r.users).toEqual([{ username: 'alice' }, { username: 'bob' }]);
   });
   it('reports invalid usernames and in-file duplicates per row (file line numbers)', () => {
     const r = parseUserCsv('username\nalice\nBAD NAME\nalice\n');
@@ -272,11 +278,10 @@ describe('parseUserCsv', () => {
     expect(r.errors[1].message).toContain('duplicitné');
     expect(r.users).toEqual([{ username: 'alice' }]);
   });
-  it('reports a wrong column count per row', () => {
+  it('ignores extra fields beyond the required column', () => {
     const r = parseUserCsv('username\nalice,extra\n');
-    expect(r.errors).toHaveLength(1);
-    expect(r.errors[0].row).toBe(2);
-    expect(r.users).toEqual([]);
+    expect(r.errors).toEqual([]);
+    expect(r.users).toEqual([{ username: 'alice' }]);
   });
 });
 
@@ -325,12 +330,24 @@ describe('parseRoleMappingCsv', () => {
       'leader,mo,"A A",false', // duplicate category in row
       'novy,fo,,false', // neither chairman nor categories
       'novy,fo,ZZ,false', // unknown category
-      'veduci,mo,"A B",true', // chairman with categories
     ].join('\n');
     const r = parseRoleMappingCsv(text, ctx);
     expect(r.fileError).toBeNull();
     expect(r.mapping).toBeNull();
-    expect(r.errors.map((e) => e.row)).toEqual([2, 3, 4, 5, 6, 7, 8]);
+    expect(r.errors.map((e) => e.row)).toEqual([2, 3, 4, 5, 6, 7]);
+  });
+
+  it('accepts a row with both is_chairman=true and category_list (chairman + leader in one pos)', () => {
+    const text = [header, 'veduci,mo,"A B",true', 'novy,fo,X,false'].join('\n');
+    const r = parseRoleMappingCsv(text, ctx);
+    expect(r.fileError).toBeNull();
+    expect(r.errors).toEqual([]);
+    expect(r.mapping).toEqual({
+      poses: [
+        { pos_code: 'mo', chairman: 2, leaders: [{ user_id: 2, categories: ['A', 'B'] }] },
+        { pos_code: 'fo', chairman: null, leaders: [{ user_id: 4, categories: ['X'] }] },
+      ],
+    });
   });
 
   it('rejects a second chairman for a pos and a user already claimed by another pos', () => {
@@ -351,9 +368,23 @@ describe('parseRoleMappingCsv', () => {
     expect(r.errors[0].row).toBe(3);
   });
 
-  it('rejects a wrong header as fileError', () => {
-    const r = parseRoleMappingCsv('username,pos\nleader,mo\n', ctx);
-    expect(r.fileError).toContain('Nesprávna hlavička');
+  it('reports rows too short for the required columns', () => {
+    const r = parseRoleMappingCsv(`${header}\nleader,mo,A\n`, ctx);
     expect(r.mapping).toBeNull();
+    expect(r.errors).toEqual([
+      { row: 2, field: '', message: expect.stringContaining('málo stĺpcov') },
+    ]);
+  });
+
+  it('rejects a header missing required columns as fileError (extra columns are fine)', () => {
+    const r = parseRoleMappingCsv('username,pos\nleader,mo\n', ctx);
+    expect(r.fileError).toContain('Chýbajú povinné stĺpce');
+    expect(r.mapping).toBeNull();
+    const ok = parseRoleMappingCsv(
+      'extra,username,pos_code,category_list,is_chairman\nx,veduci,mo,,true\n',
+      ctx,
+    );
+    expect(ok.fileError).toBeNull();
+    expect(ok.errors).toEqual([]);
   });
 });
