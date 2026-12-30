@@ -12,7 +12,7 @@ use tower_http::cors::CorsLayer;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
 
-use crate::auth::{change_password, login, logout, me};
+use crate::auth::{change_password, login, logout, me, update_me};
 use crate::documents::{document_delete, document_list, document_submit};
 use crate::enums::enum_lookup;
 use crate::error::{ApiError, ErrorBody};
@@ -100,6 +100,7 @@ pub async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse
         crate::auth::login,
         crate::auth::logout,
         crate::auth::me,
+        crate::auth::update_me,
         crate::auth::change_password,
         crate::terminovnik::terminovnik,
         crate::podklady::podklady,
@@ -112,6 +113,7 @@ pub async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse
         crate::round_info::round_info_list,
         crate::timeline::timeline,
         crate::users::list_users,
+        crate::users::get_user,
         crate::users::create_users,
         crate::users::update_role_mapping,
         crate::users::activation_token,
@@ -128,6 +130,7 @@ pub async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse
         crate::auth::LoginRequest,
         crate::auth::LoginResponse,
         crate::auth::MeResponse,
+        crate::auth::UpdateMeRequest,
         crate::auth::ChangePasswordRequest,
         crate::terminovnik::TerminovnikResponse,
         crate::terminovnik::PosGroup,
@@ -146,6 +149,7 @@ pub async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse
         crate::auth::UserState,
         crate::auth::UserType,
         crate::users::UserRow,
+        crate::users::ContactInfo,
         crate::users::RoleAssignmentResponse,
         crate::users::CreateUserRequest,
         crate::users::CreatedUserResponse,
@@ -169,7 +173,7 @@ pub fn build_app(state: AppState) -> Router {
         .route("/api/health", get(health))
         .route("/api/login", post(login))
         .route("/api/logout", post(logout))
-        .route("/api/me", get(me))
+        .route("/api/me", get(me).put(update_me))
         .route("/api/me/password", post(change_password))
         .route("/api/terminovnik", get(terminovnik))
         .route(
@@ -199,6 +203,7 @@ pub fn build_app(state: AppState) -> Router {
             "/api/users",
             get(users::list_users).post(users::create_users),
         )
+        .route("/api/users/{id}", get(users::get_user))
         .route("/api/role-mapping", put(users::update_role_mapping))
         .route(
             "/api/users/{id}/activation-token",

@@ -408,12 +408,15 @@ where
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct MeResponse {
+    id: i32,
     username: String,
     /// Creation context of the user; client route guards check `admin`.
     #[serde(rename = "type")]
     user_type: UserType,
     /// Role assignments of the logged-in user (client route guards check `administrator`).
     roles: Vec<RoleAssignment>,
+    /// Contact data (pii_contact, migration 0006, docs/010); null when the user has none.
+    contact: Option<crate::users::ContactInfo>,
 }
 
 #[utoipa::path(
@@ -425,11 +428,122 @@ pub struct MeResponse {
         (status = 500, description = "Database error", body = ErrorBody)
     )
 )]
-pub async fn me(auth: AppUser) -> Result<Json<MeResponse>, ApiError> {
+pub async fn me(
+    State(state): State<AppState>,
+    auth: AppUser,
+) -> Result<Json<MeResponse>, ApiError> {
+    // docs/010: the contact is loaded only in this handler, not in `resolve_app_user` —
+    // AppUser stays lean on every other authenticated request.
+    let contact = crate::users::load_contact(&state.pool, auth.id).await?;
     Ok(Json(MeResponse {
+        id: auth.id,
         username: auth.username,
         user_type: auth.user_type,
         roles: auth.roles,
+        contact,
+    }))
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateMeRequest {
+    username: String,
+    /// New contact data; `null` (or all fields empty) deletes the pii_contact row (docs/010).
+    #[serde(default)]
+    contact: Option<crate::users::ContactInfo>,
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/me",
+    request_body = UpdateMeRequest,
+    responses(
+        (status = 200, description = "Profile updated; returns the updated /api/me body. Sessions stay valid — the cookie carries user id + password fingerprint, not the username", body = MeResponse),
+        (status = 400, description = "Malformed request body", body = ErrorBody),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 409, description = "Username already taken by another user (nothing changed)", body = ErrorBody),
+        (status = 422, description = "Invalid username or contact field", body = ErrorBody),
+        (status = 500, description = "Database error", body = ErrorBody)
+    )
+)]
+/// Update the logged-in user's own username and contact (docs/010, /account page): one tx —
+/// username validation (422) + uniqueness against OTHER users (409), contact validation
+/// (422), upsert into `pii_contact` (`contact: null` / all-empty deletes the row).
+/// A username change does NOT invalidate sessions; the new username applies at next login.
+pub async fn update_me(
+    State(state): State<AppState>,
+    auth: AppUser,
+    ApiJson(payload): ApiJson<UpdateMeRequest>,
+) -> Result<Json<MeResponse>, ApiError> {
+    crate::users::validate_username(&payload.username)?;
+    let contact = payload
+        .contact
+        .as_ref()
+        .map(crate::users::normalize_contact)
+        .filter(|c| !crate::users::contact_is_empty(c));
+    if let Some(c) = &contact {
+        if let Some((field, msg)) = crate::users::validate_contact(c) {
+            return Err(ApiError::validation_failed(format!("{field}: {msg}")));
+        }
+    }
+    let taken = sqlx::query_scalar!(
+        "select exists(select 1 from app_user where username = $1 and id <> $2)",
+        payload.username,
+        auth.id
+    )
+    .fetch_one(&state.pool)
+    .await?
+    .unwrap_or(false);
+    if taken {
+        return Err(ApiError::conflict("username already taken"));
+    }
+    let mut tx = state.pool.begin().await?;
+    sqlx::query!(
+        "update app_user set username = $1 where id = $2",
+        payload.username,
+        auth.id
+    )
+    .execute(&mut *tx)
+    .await?;
+    match &contact {
+        Some(c) => {
+            sqlx::query!(
+                "insert into pii_contact \
+                 (user_id, title_before, first_name, middle_name, last_name, title_after, email, phone) \
+                 values ($1, $2, $3, $4, $5, $6, $7, $8) \
+                 on conflict (user_id) do update set \
+                    title_before = excluded.title_before, \
+                    first_name = excluded.first_name, \
+                    middle_name = excluded.middle_name, \
+                    last_name = excluded.last_name, \
+                    title_after = excluded.title_after, \
+                    email = excluded.email, \
+                    phone = excluded.phone",
+                auth.id,
+                c.title_before.clone(),
+                c.first_name.clone(),
+                c.middle_name.clone(),
+                c.last_name.clone(),
+                c.title_after.clone(),
+                c.email.clone(),
+                c.phone.clone()
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+        None => {
+            sqlx::query!("delete from pii_contact where user_id = $1", auth.id)
+                .execute(&mut *tx)
+                .await?;
+        }
+    }
+    tx.commit().await?;
+    Ok(Json(MeResponse {
+        id: auth.id,
+        username: payload.username,
+        user_type: auth.user_type,
+        roles: auth.roles,
+        contact: crate::users::load_contact(&state.pool, auth.id).await?,
     }))
 }
 

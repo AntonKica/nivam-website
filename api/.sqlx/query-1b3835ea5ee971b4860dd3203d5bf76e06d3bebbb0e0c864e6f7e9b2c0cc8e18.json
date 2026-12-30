@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into pii_contact (user_id, title_before, first_name, middle_name, last_name, title_after, email, phone) values ($1, $2, $3, $4, $5, $6, $7, $8)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1b3835ea5ee971b4860dd3203d5bf76e06d3bebbb0e0c864e6f7e9b2c0cc8e18"
+}

@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into pii_contact (user_id, title_before, first_name, middle_name, last_name, title_after, email, phone) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (user_id) do update set title_before = excluded.title_before, first_name = excluded.first_name, middle_name = excluded.middle_name, last_name = excluded.last_name, title_after = excluded.title_after, email = excluded.email, phone = excluded.phone",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7a0282ea71e338e1c674b61edc84cea21d1602aeb8f6dac9815a0583b6c6a68c"
+}

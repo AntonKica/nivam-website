@@ -23,15 +23,134 @@ use crate::app::AppState;
 use crate::auth::{require_admin, AppUser, Role, UserState, UserType};
 use crate::error::{ApiError, ApiJson, ErrorBody, RowError};
 
-/// One item of the `POST /api/users` list body (docs/008-csv-import): username only —
-/// every created user is `type = 'competition_official'` (`admin` is seed-only, manual
-/// SQL) in state `pending_activation` with a fresh activation token; pos roles are
-/// assigned separately via PUT /api/role-mapping. `deny_unknown_fields`: the old
-/// single-create `type` field is rejected (422), not silently ignored.
+/// Contact data of a user (docs/010-user-contacts): one row of `pii_contact`
+/// (migration 0006), 1:0..1 with `app_user`. All fields optional; whitespace-only
+/// normalizes to NULL. The wire shape is shared by `GET /api/me`, `UserRow.contact`,
+/// `PUT /api/me` and the CSV import (docs/008).
+#[derive(Clone, Debug, Default, Deserialize, Serialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ContactInfo {
+    pub title_before: Option<String>,
+    pub first_name: Option<String>,
+    pub middle_name: Option<String>,
+    pub last_name: Option<String>,
+    pub title_after: Option<String>,
+    pub email: Option<String>,
+    pub phone: Option<String>,
+}
+
+/// Trim every field; empty/whitespace-only becomes None (NULL in the DB).
+pub(crate) fn normalize_contact(c: &ContactInfo) -> ContactInfo {
+    let n = |v: &Option<String>| -> Option<String> {
+        v.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
+    ContactInfo {
+        title_before: n(&c.title_before),
+        first_name: n(&c.first_name),
+        middle_name: n(&c.middle_name),
+        last_name: n(&c.last_name),
+        title_after: n(&c.title_after),
+        email: n(&c.email),
+        phone: n(&c.phone),
+    }
+}
+
+/// A contact with every field empty is treated as "no contact" (the row is deleted).
+pub(crate) fn contact_is_empty(c: &ContactInfo) -> bool {
+    c.title_before.is_none()
+        && c.first_name.is_none()
+        && c.middle_name.is_none()
+        && c.last_name.is_none()
+        && c.title_after.is_none()
+        && c.email.is_none()
+        && c.phone.is_none()
+}
+
+/// Approximates `^[^\s@]+@[^\s@]+\.[^\s@]+$` without a regex dependency.
+fn is_valid_email(email: &str) -> bool {
+    let Some((local, domain)) = email.split_once('@') else {
+        return false;
+    };
+    if local.is_empty() || domain.contains('@') || email.chars().any(char::is_whitespace) {
+        return false;
+    }
+    let Some((label, rest)) = domain.split_once('.') else {
+        return false;
+    };
+    !label.is_empty() && !rest.is_empty() && !rest.starts_with('.')
+}
+
+/// First invalid field of a NORMALIZED contact as `(field, message)`; `contact.<field>`
+/// names are reused as the `field` of per-row 422 `errors` on bulk endpoints (docs/010).
+pub(crate) fn validate_contact(c: &ContactInfo) -> Option<(&'static str, &'static str)> {
+    fn too_long(v: &Option<String>, max: usize) -> bool {
+        v.as_deref().is_some_and(|s| s.chars().count() > max)
+    }
+    if too_long(&c.title_before, 32) {
+        return Some(("contact.title_before", "too long (max 32 chars)"));
+    }
+    if too_long(&c.first_name, 64) {
+        return Some(("contact.first_name", "too long (max 64 chars)"));
+    }
+    if too_long(&c.middle_name, 64) {
+        return Some(("contact.middle_name", "too long (max 64 chars)"));
+    }
+    if too_long(&c.last_name, 64) {
+        return Some(("contact.last_name", "too long (max 64 chars)"));
+    }
+    if too_long(&c.title_after, 32) {
+        return Some(("contact.title_after", "too long (max 32 chars)"));
+    }
+    if too_long(&c.phone, 32) {
+        return Some(("contact.phone", "too long (max 32 chars)"));
+    }
+    if let Some(email) = &c.email {
+        if email.len() > 254 || !is_valid_email(email) {
+            return Some(("contact.email", "invalid email"));
+        }
+    }
+    None
+}
+
+/// Load the contact row of a user (docs/010): `None` when the user has no contact.
+pub(crate) async fn load_contact(
+    pool: &PgPool,
+    user_id: i32,
+) -> Result<Option<ContactInfo>, ApiError> {
+    let r = sqlx::query!(
+        "select title_before, first_name, middle_name, last_name, title_after, email, phone \
+         from pii_contact where user_id = $1",
+        user_id
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(r.map(|r| ContactInfo {
+        title_before: r.title_before,
+        first_name: r.first_name,
+        middle_name: r.middle_name,
+        last_name: r.last_name,
+        title_after: r.title_after,
+        email: r.email,
+        phone: r.phone,
+    }))
+}
+
+/// One item of the `POST /api/users` list body (docs/008-csv-import, extended by
+/// docs/010-user-contacts with the optional `contact`): every created user is
+/// `type = 'competition_official'` (`admin` is seed-only, manual SQL) in state
+/// `pending_activation` with a fresh activation token; pos roles are assigned separately
+/// via PUT /api/role-mapping. `deny_unknown_fields`: the old single-create `type`
+/// field is rejected (422), not silently ignored.
 #[derive(Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreateUserRequest {
     username: String,
+    /// Optional contact data, inserted into `pii_contact` in the same transaction.
+    #[serde(default)]
+    contact: Option<ContactInfo>,
 }
 
 /// One created user: the `UserRow` fields plus the fresh activation token.
@@ -44,6 +163,8 @@ pub struct CreatedUserResponse {
     user_type: UserType,
     created_by: Option<String>,
     roles: Vec<RoleAssignmentResponse>,
+    /// Contact data (docs/010), null when the created user has none.
+    contact: Option<ContactInfo>,
     /// Single-use activation token; handed to the user out-of-band (no email yet).
     #[schema(value_type = String, example = "6adc4ee9-1871-42b7-818b-72fe593b0efc")]
     activation_token: Uuid,
@@ -68,6 +189,8 @@ pub struct UserRow {
     /// Username of the creating administrator (null for the seeded admin).
     created_by: Option<String>,
     roles: Vec<RoleAssignmentResponse>,
+    /// Contact data (pii_contact, docs/010); read-only here — users edit it via /api/me.
+    contact: Option<ContactInfo>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -88,7 +211,7 @@ pub struct ActivateRequest {
     password: String,
 }
 
-fn validate_username(username: &str) -> Result<(), ApiError> {
+pub(crate) fn validate_username(username: &str) -> Result<(), ApiError> {
     let ok = (3..=64).contains(&username.len())
         && username
             .chars()
@@ -134,6 +257,7 @@ async fn load_user_row(pool: &PgPool, id: i32) -> Result<UserRow, ApiError> {
         user_type,
         created_by: u.created_by,
         roles: load_role_rows(pool, id).await?,
+        contact: load_contact(pool, id).await?,
     })
 }
 
@@ -180,6 +304,37 @@ async fn user_state(pool: &PgPool, id: i32) -> Result<UserState, ApiError> {
 
 #[utoipa::path(
     get,
+    path = "/api/users/{id}",
+    params(("id" = i32, Path, description = "User id")),
+    responses(
+        (status = 200, description = "User profile with contact (docs/010 /account/{id}): administrator or the user themself only", body = UserRow),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Not an administrator and not this user", body = ErrorBody),
+        (status = 404, description = "Unknown or removed user", body = ErrorBody),
+        (status = 500, description = "Database error", body = ErrorBody)
+    )
+)]
+/// Read-only profile for the `/account/{id}` page (docs/010): an administrator may read
+/// any user; any other logged-in user only their own row (`auth.id == id`), else 403.
+/// `removed` users are hidden (404), same convention as the other `/api/users/{id}/*`.
+pub async fn get_user(
+    State(state): State<AppState>,
+    auth: AppUser,
+    Path(id): Path<i32>,
+) -> Result<Json<UserRow>, ApiError> {
+    if !auth.is_admin() && auth.id != id {
+        return Err(ApiError::forbidden(
+            "only administrator or the user themself",
+        ));
+    }
+    if user_state(&state.pool, id).await? == UserState::Removed {
+        return Err(ApiError::not_found("unknown user"));
+    }
+    Ok(Json(load_user_row(&state.pool, id).await?))
+}
+
+#[utoipa::path(
+    get,
     path = "/api/users",
     responses(
         (status = 200, description = "Users with state != removed, with role assignments", body = Vec<UserRow>),
@@ -214,6 +369,7 @@ pub async fn list_users(
             user_type,
             created_by: r.created_by,
             roles: load_role_rows(&state.pool, r.id).await?,
+            contact: load_contact(&state.pool, r.id).await?,
         });
     }
     Ok(Json(out))
@@ -261,6 +417,17 @@ pub async fn create_users(
         } else {
             seen.push(item.username.as_str());
         }
+        // docs/010: optional contact per row, validated on the normalized values
+        if let Some(c) = &item.contact {
+            let n = normalize_contact(c);
+            if let Some((field, msg)) = validate_contact(&n) {
+                errors.push(RowError {
+                    row,
+                    field: field.to_string(),
+                    message: msg.to_string(),
+                });
+            }
+        }
     }
     if !errors.is_empty() {
         return Err(ApiError::validation_failed_rows(
@@ -301,6 +468,29 @@ pub async fn create_users(
         )
         .fetch_one(&mut *tx)
         .await?;
+        // docs/010: a non-empty contact gets its pii_contact row in the same tx
+        let contact = item
+            .contact
+            .as_ref()
+            .map(normalize_contact)
+            .filter(|c| !contact_is_empty(c));
+        if let Some(c) = &contact {
+            sqlx::query!(
+                "insert into pii_contact \
+                 (user_id, title_before, first_name, middle_name, last_name, title_after, email, phone) \
+                 values ($1, $2, $3, $4, $5, $6, $7, $8)",
+                id,
+                c.title_before.clone(),
+                c.first_name.clone(),
+                c.middle_name.clone(),
+                c.last_name.clone(),
+                c.title_after.clone(),
+                c.email.clone(),
+                c.phone.clone()
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
         out.push(CreatedUserResponse {
             id,
             username: item.username.clone(),
@@ -308,6 +498,7 @@ pub async fn create_users(
             user_type: UserType::CompetitionOfficial,
             created_by: Some(auth.username.clone()),
             roles: Vec::new(),
+            contact,
             activation_token: token,
         });
     }
@@ -637,6 +828,8 @@ struct Transition {
     new_state: UserState,
     strip_roles: bool,
     delete_activation: bool,
+    /// docs/010: also delete the pii_contact row (PII must not linger on a removed user).
+    delete_contact: bool,
     conflict_msg: &'static str,
 }
 
@@ -668,6 +861,11 @@ async fn transition(
     }
     if spec.delete_activation {
         sqlx::query!("delete from app_user_activation where user_id = $1", id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if spec.delete_contact {
+        sqlx::query!("delete from pii_contact where user_id = $1", id)
             .execute(&mut *tx)
             .await?;
     }
@@ -706,6 +904,7 @@ pub async fn disable_user(
             new_state: UserState::Disabled,
             strip_roles: false,
             delete_activation: false,
+            delete_contact: false,
             conflict_msg: "user is already disabled",
         },
     )
@@ -739,6 +938,7 @@ pub async fn reactivate_user(
             new_state: UserState::Active,
             strip_roles: false,
             delete_activation: false,
+            delete_contact: false,
             conflict_msg: "only a disabled user can be reactivated",
         },
     )
@@ -772,6 +972,7 @@ pub async fn reset_user(
             new_state: UserState::Disabled,
             strip_roles: true,
             delete_activation: false,
+            delete_contact: false,
             conflict_msg: "only a disabled user can be reset",
         },
     )
@@ -805,6 +1006,7 @@ pub async fn remove_user(
             new_state: UserState::Removed,
             strip_roles: true,
             delete_activation: true,
+            delete_contact: true,
             conflict_msg: "only a disabled user can be removed",
         },
     )
