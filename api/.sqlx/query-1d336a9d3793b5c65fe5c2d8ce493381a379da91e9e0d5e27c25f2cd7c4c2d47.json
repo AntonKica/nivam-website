@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "insert into app_user (username, state, created_by, type) values ($1, 'initial', $2, $3) returning id",
+  "query": "insert into app_user (username, state, created_by, type) values ($1, 'pending_activation', $2, 'competition_official') returning id",
   "describe": {
     "columns": [
       {
@@ -12,13 +12,12 @@
     "parameters": {
       "Left": [
         "Text",
-        "Int4",
-        "Text"
+        "Int4"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "efa55ef58a3971c20367a3c043f9530ed80b0a06a3522ae32f37dcc785a9ece2"
+  "hash": "1d336a9d3793b5c65fe5c2d8ce493381a379da91e9e0d5e27c25f2cd7c4c2d47"
 }

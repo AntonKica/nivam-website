@@ -6,13 +6,27 @@ use axum::{
 };
 use serde::{de::DeserializeOwned, Serialize};
 
+/// One per-row validation error of a bulk request (422 `validation_failed` bodies carry
+/// an `errors` array of these, docs/008-csv-import).
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct RowError {
+    /// 1-based row number in the submitted list/file.
+    pub row: usize,
+    pub field: String,
+    pub message: String,
+}
+
 /// JSON body of every error response (ADR-003): `{"code": "...", "message": "..."}`.
+/// Bulk endpoints add `errors` (per-row detail) on 422 `validation_failed`.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct ErrorBody {
     /// Stable machine-readable key, one per status class; never renamed once shipped.
     pub code: String,
     /// Human-readable fallback text (English); clients may localize via `code` (i18n).
     pub message: String,
+    /// Per-row errors of a rejected bulk request (422 only).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub errors: Option<Vec<RowError>>,
 }
 
 /// Unified handler error (ADR-003): handlers return `Result<T, ApiError>` and the
@@ -22,6 +36,8 @@ pub struct ApiError {
     pub status: StatusCode,
     pub code: &'static str,
     pub message: String,
+    /// Per-row errors attached to 422 `validation_failed` responses.
+    pub errors: Option<Vec<RowError>>,
 }
 
 impl ApiError {
@@ -30,6 +46,7 @@ impl ApiError {
             status,
             code,
             message: message.into(),
+            errors: None,
         }
     }
     pub fn bad_request(message: impl Into<String>) -> Self {
@@ -53,6 +70,12 @@ impl ApiError {
             "validation_failed",
             message,
         )
+    }
+    /// 422 with a per-row `errors` array (bulk endpoints, docs/008-csv-import).
+    pub fn validation_failed_rows(message: impl Into<String>, errors: Vec<RowError>) -> Self {
+        let mut e = Self::validation_failed(message);
+        e.errors = Some(errors);
+        e
     }
     pub fn internal(message: impl Into<String>) -> Self {
         Self::new(StatusCode::INTERNAL_SERVER_ERROR, "internal_error", message)
@@ -116,6 +139,7 @@ impl IntoResponse for ApiError {
             Json(ErrorBody {
                 code: self.code.to_string(),
                 message: self.message,
+                errors: self.errors,
             }),
         )
             .into_response()

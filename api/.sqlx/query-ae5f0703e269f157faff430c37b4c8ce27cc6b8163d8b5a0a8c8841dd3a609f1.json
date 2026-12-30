@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into app_user_activation (user_id, expires_on) values ($1, now() at time zone 'UTC' + interval '30 days') returning activation_token",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "activation_token",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ae5f0703e269f157faff430c37b4c8ce27cc6b8163d8b5a0a8c8841dd3a609f1"
+}

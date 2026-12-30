@@ -111,8 +111,8 @@ pub async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse
         crate::round_info::round_info_list,
         crate::timeline::timeline,
         crate::users::list_users,
-        crate::users::create_user,
-        crate::users::update_pos_role_mapping,
+        crate::users::create_users,
+        crate::users::update_role_mapping,
         crate::users::activation_token,
         crate::users::disable_user,
         crate::users::reactivate_user,
@@ -146,11 +146,15 @@ pub async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse
         crate::users::UserRow,
         crate::users::RoleAssignmentResponse,
         crate::users::CreateUserRequest,
-        crate::users::PosRoleMappingRequest,
-        crate::users::PosRoleMappingResponse,
+        crate::users::CreatedUserResponse,
+        crate::users::RoleMappingRequest,
+        crate::users::RoleMappingEntryRequest,
+        crate::users::RoleMappingResponse,
+        crate::users::RoleMappingEntryResponse,
         crate::users::LeaderEntryRequest,
         crate::users::LeaderEntryResponse,
         crate::users::UserRef,
+        crate::error::RowError,
         crate::users::ActivationTokenResponse,
         crate::users::ActivationInfo,
         crate::users::ActivateRequest
@@ -190,12 +194,9 @@ pub fn build_app(state: AppState) -> Router {
         .route("/api/timeline", get(timeline))
         .route(
             "/api/users",
-            get(users::list_users).post(users::create_user),
+            get(users::list_users).post(users::create_users),
         )
-        .route(
-            "/api/pos/{pos}/role-mapping",
-            put(users::update_pos_role_mapping),
-        )
+        .route("/api/role-mapping", put(users::update_role_mapping))
         .route(
             "/api/users/{id}/activation-token",
             post(users::activation_token),

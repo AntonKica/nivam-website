@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select pos_code, category_code from pos_category",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pos_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "category_code",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "446ee98cafc15f34f352c5ea6f58494bf396a263fe1049da5886d064d6fec2db"
+}

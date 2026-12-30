@@ -1,22 +1,22 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select category_code from pos_category where pos_code = $1",
+  "query": "select username from app_user where username = any($1) order by username",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "category_code",
+        "name": "username",
         "type_info": "Text"
       }
     ],
     "parameters": {
       "Left": [
-        "Text"
+        "TextArray"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "eb0a4e6f6a9a5e09531e0f4a91e052d3fd18f95fcda0ffb19269e38f32158894"
+  "hash": "7eb14ec34c409f98e7a1355f2a19262bc7cbb208610a68e66c336c7f1348bec4"
 }
