@@ -16,6 +16,10 @@
         }
       }
     </p>
+    <p>
+      <a [routerLink]="['/documents', pos, round]">Odovzdanie dokumentov →</a>
+    </p>
+    <p><a routerLink="/terminovnik">← späť na termínovník</a></p>
     <table>
       <thead>
         <tr>
@@ -40,9 +44,5 @@
         }
       </tbody>
     </table>
-    <p>
-      <a [routerLink]="['/documents', pos, round]">Odovzdanie dokumentov →</a>
-    </p>
-    <p><a routerLink="/terminovnik">← späť na termínovník</a></p>
   </div>
 }
