@@ -43,9 +43,10 @@ export class Account {
   protected readonly contactFields = CONTACT_FIELDS;
   protected readonly contactFieldLabel = CONTACT_FIELD_LABEL;
 
-  // profile form (docs/010)
+  // profile form (docs/010): inputs are READONLY until "Upraviť" switches to edit mode
   protected username = '';
   protected contactForm: Record<ContactField, string> = contactToStrings(null);
+  protected readonly editing = signal(false);
   protected readonly profileError = signal('');
   protected readonly profileSaved = signal(false);
   protected readonly profileBusy = signal(false);
@@ -71,8 +72,27 @@ export class Account {
     }
   }
 
-  /** Save username + contact via PUT /api/me (docs/010). */
+  /** "Upraviť": enable editing of the (readonly) profile inputs. */
+  protected startEdit(): void {
+    this.profileError.set('');
+    this.profileSaved.set(false);
+    this.editing.set(true);
+  }
+
+  /** "Zrušiť": discard the edits (reset the form from /api/me) and leave edit mode. */
+  protected cancelEdit(): void {
+    const m: MeResponse | null = this.me();
+    if (m) {
+      this.username = m.username;
+      this.contactForm = contactToStrings(m.contact);
+    }
+    this.profileError.set('');
+    this.editing.set(false);
+  }
+
+  /** Save username + contact via PUT /api/me (docs/010); success leaves edit mode. */
   protected async saveProfile(): Promise<void> {
+    if (!this.editing()) return; // the form is readonly outside edit mode
     const username = this.username.trim();
     const uErr = validateUsername(username);
     const contact = stringsToContact(this.contactForm);
@@ -94,6 +114,7 @@ export class Account {
       this.meStore.me.set(updated); // auth bar shows the new username immediately
       this.contactForm = contactToStrings(updated.contact);
       this.profileSaved.set(true);
+      this.editing.set(false);
     } catch (e) {
       this.profileError.set(
         e instanceof HttpErrorResponse && e.status === 409

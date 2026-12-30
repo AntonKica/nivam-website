@@ -9,18 +9,23 @@
   <p>
     <label
       >Prihlasovacie meno
-      <input [(ngModel)]="username" name="username" required [disabled]="profileBusy()" />
+      <input [(ngModel)]="username" name="username" required [readonly]="!editing()" />
     </label>
   </p>
   @for (f of contactFields; track f) {
     <p>
       <label
         >{{ contactFieldLabel[f] }}
-        <input [(ngModel)]="contactForm[f]" [name]="'contact-' + f" [disabled]="profileBusy()" />
+        <input [(ngModel)]="contactForm[f]" [name]="'contact-' + f" [readonly]="!editing()" />
       </label>
     </p>
   }
-  <button type="submit" [disabled]="profileBusy()">Uložiť zmeny</button>
+  @if (!editing()) {
+    <button type="button" (click)="startEdit()">Upraviť</button>
+  } @else {
+    <button type="submit" [disabled]="profileBusy()">Uložiť zmeny</button>
+    <button type="button" (click)="cancelEdit()" [disabled]="profileBusy()">Zrušiť</button>
+  }
   @if (profileError()) {
     <span class="error">{{ profileError() }}</span>
   }

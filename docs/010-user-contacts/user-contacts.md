@@ -75,8 +75,10 @@ Routes registered in `api/src/app.rs` + `ApiDoc`.
 
 - **`/account`** (009 page): new section above "Zmena hesla" — **„Prihlásenie a kontaktné
   údaje"**: inputs Prihlasovacie meno, Titul pred menom, Meno, Druhé meno, Priezvisko,
-  Titul za menom, E-mail, Telefón — prefilled from `GET /api/me`; ONE "Uložiť zmeny"
-  → `PUT /api/me`; 409 → „Používateľské meno je už obsadené."; 422 → server message;
+  Titul za menom, E-mail, Telefón — prefilled from `GET /api/me` and **READONLY until
+  "Upraviť" is pressed** (edit mode swaps the button for "Uložiť zmeny" + "Zrušiť";
+  "Zrušiť" resets the form from `/api/me`; a successful save leaves edit mode);
+  `PUT /api/me`; 409 → „Používateľské meno je už obsadené."; 422 → server message;
   200 → update the shared me signal and show „Zmeny uložené.". Password section unchanged.
 - **Shared me state**: new tiny `core/me.store.ts` (`me = signal<MeResponse|null>` +
   `reload()`); `AuthBar` reads it (reload on `NavigationEnd` as today) and `Account`
@@ -149,7 +151,9 @@ Routes registered in `api/src/app.rs` + `ApiDoc`.
   `parseCsv` gained an `optional` column list (appended after the required ones, absent → '');
   `core/me.store.ts` (shared `/api/me` signal) — `AuthBar` reads it on every
   `NavigationEnd`, `Account` pushes the `PUT /api/me` response into it;
-  `/account` profile form → `api.updateMe`; new `account-user/` page at `/account/:id`
+  `/account` profile form → `api.updateMe` (inputs readonly until "Upraviť" enables edit —
+  `editing` signal + `startEdit`/`cancelEdit` in `account.ts`, source-level spec
+  `account.spec.ts`); new `account-user/` page at `/account/:id`
   (authGuard; 403 → „Nemáte oprávnenie zobraziť tento účet.", 404 → „Používateľ neexistuje.");
   admin users table: username links to `/account/{id}`, read-only Kontakt column
   (`contactSummary`); create-form rows are `CreateUserRequest` objects (username +
