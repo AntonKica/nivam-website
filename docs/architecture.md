@@ -20,7 +20,8 @@ ADR-003 `{"code","message"}` bodies, success is a plain payload — 201 only for
 | GET | `/api/health` | `app.rs::health` | no |
 | POST | `/api/login` | `auth.rs::login` | no |
 | POST | `/api/logout` | `auth.rs::logout` | no |
-| GET | `/api/me` | `auth.rs::me` | yes |
+| GET | `/api/me` | `auth.rs::me` (roles carry `categories`, docs/009) | yes |
+| POST | `/api/me/password` | `auth.rs::change_password` (docs/009: old password + confirmation → 204, all sessions invalidated) | yes |
 | GET | `/api/terminovnik` | `terminovnik.rs::terminovnik` | no |
 | GET | `/api/podklady/{pos_code}/{pos_round}/{pos_category}` | `podklady.rs::podklady` | no |
 | GET | `/api/enum/{schema}` | `enums.rs::enum_lookup` | no |
@@ -93,14 +94,20 @@ every other path loads the Angular bundle and the router takes over. Dotfiles de
 ## 4. Auth flow
 
 `POST /api/login` {username, password} → argon2 verify against `app_user.password_hash` →
-signed cookie `nivam_session` = `{user_id}:{exp}`, 7-day TTL, HttpOnly, SameSite=Lax, signed
-with `SESSION_SECRET`. The `AppUser` extractor (`api/src/auth.rs`) parses + expiry-checks the
+signed cookie `nivam_session` = `{user_id}:{exp}:{password_fingerprint}`, 7-day TTL, HttpOnly,
+SameSite=Lax, signed with `SESSION_SECRET`. The fingerprint is the trailing 12 chars of the
+argon2-encoded hash (the hash itself; the leading `$argon2id$v=…` prefix is constant across
+hashes) — `resolve_app_user` recomputes it from the current `password_hash`, so a password
+change (`POST /api/me/password`, docs/009) instantly invalidates ALL existing sessions while
+staying stateless (no session table; old 2-part cookies are rejected → one re-login on deploy).
+The `AppUser` extractor (`api/src/auth.rs`) parses + expiry-checks the
 cookie on protected routes (401 otherwise) and resolves the full user — `app_user` row +
 `app_user_role` (+ `app_user_role_category`) — on every authenticated request (ADR-004), so
 grants/revocations apply immediately. Only `state = 'active'` users may log in or hold a
 session (docs/007-user-mgmt: `login` and `resolve_app_user` 401 anything else, no state leak).
 `GET /api/me` returns username + `type` (creation context, `app_user.type`) + role assignments
-(the client admin guard checks `administrator`). `POST /api/logout` clears the cookie. No server-side
+with their led `categories` (docs/009 auth-bar display; the client admin guard checks
+`administrator`). `POST /api/logout` clears the cookie. No server-side
 session store. Write-route handlers guard via `require_admin()` / `is_admin()` /
 `can_manage_documents(pos, cat)` → 403 `forbidden` when the role is insufficient; all GET
 routes except `/api/me` are anonymous.
@@ -206,6 +213,10 @@ Provisioning details: `docs/setup-test-server.md`.
   `client/src/app/core/pure.ts`): bulk `POST /api/users` (list + per-row 422 `errors`,
   activation tokens in the 201), whole-mapping `PUT /api/role-mapping`, admin UI with
   preview/validation, per-row error mapping and template downloads.
+- `docs/009-ui-cleanup-login/` — UI cleanup + login page: global auth bar in the root shell
+  (`core/auth-bar.*`, `app.html`), `/login` + `/logout` + `/account` routes, guards redirect
+  to `/login?redirect=…`, breadcrumbs + uniform back links, `POST /api/me/password` with
+  session invalidation via the cookie password fingerprint, `/api/me` roles carry `categories`.
 - `docs/adr/` — decision records (ADR-001 compile-time SQL, ADR-002 lib+bin split,
   ADR-003 ApiError, ADR-004 role model).
 - `docs/001-api-main/` was removed (2026-12-27, backlog item 6): it mapped the pre-split
