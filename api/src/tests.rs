@@ -1126,6 +1126,8 @@ async fn users_routes_admin_only(pool: PgPool) {
         post_json("/api/users/1/reactivate", json!({}), Some(&chair_cookie)),
         post_json("/api/users/1/reset", json!({}), Some(&chair_cookie)),
         post_json("/api/users/1/remove", json!({}), Some(&chair_cookie)),
+        // docs/010: GET /api/users/{id} is admin-or-owner — another user's id is 403
+        get_cookie("/api/users/1", &chair_cookie),
     ] {
         let (status, _, json) = call(&app, req).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "non-admin should get 403");
@@ -1894,4 +1896,385 @@ async fn activation_token_expired_404(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(json["code"], "not_found");
+}
+
+/// docs/010: GET /api/me carries `id` + `contact` (null for a fresh user); GET
+/// /api/users/{id} serves the owner and any administrator only (403/401/404 otherwise,
+/// `removed` users are hidden).
+#[sqlx::test(migrations = "./migrations")]
+async fn me_and_user_profile_contact(pool: PgPool) {
+    seed(&pool).await;
+    let uid = add_user(&pool, "fero").await;
+    let (app, _dir) = test_app(pool.clone());
+    let cookie = login_cookie_as(&app, "fero").await;
+    let admin_cookie = login_cookie(&app).await;
+
+    // fresh user: id present, contact null
+    let (status, _, json) = call(&app, get_cookie("/api/me", &cookie)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["id"], json!(uid));
+    assert_eq!(json["contact"], Value::Null);
+
+    // GET /api/users/{id}: owner 200, admin 200 (any id), other user 403, anon 401, unknown 404
+    let (status, _, json) = call(&app, get_cookie(&format!("/api/users/{uid}"), &cookie)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["username"], "fero");
+    assert_eq!(json["contact"], Value::Null);
+    let (status, _, _) = call(
+        &app,
+        get_cookie(&format!("/api/users/{uid}"), &admin_cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let other = add_user(&pool, "katka").await;
+    let other_cookie = login_cookie_as(&app, "katka").await;
+    let (status, _, json) = call(
+        &app,
+        get_cookie(&format!("/api/users/{uid}"), &other_cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(json["code"], "forbidden");
+    let (status, _, _) = call(&app, get(&format!("/api/users/{uid}"))).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _, _) = call(&app, get_cookie("/api/users/9999", &admin_cookie)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // removed users are hidden (404)
+    let (status, _, _) = call(
+        &app,
+        post_json(
+            &format!("/api/users/{other}/disable"),
+            json!({}),
+            Some(&admin_cookie),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, _) = call(
+        &app,
+        post_json(
+            &format!("/api/users/{other}/remove"),
+            json!({}),
+            Some(&admin_cookie),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, _) = call(
+        &app,
+        get_cookie(&format!("/api/users/{other}"), &admin_cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// docs/010: PUT /api/me updates username + contact in one tx — 422 on invalid username or
+/// contact field, 409 when the username is taken by ANOTHER user (nothing changed),
+/// upsert of pii_contact (`contact: null` / all-empty deletes the row). A username change
+/// does NOT invalidate the session (cookie = user id + password fingerprint).
+#[sqlx::test(migrations = "./migrations")]
+async fn update_me_username_and_contact(pool: PgPool) {
+    seed(&pool).await;
+    let uid = add_user(&pool, "fero").await;
+    let (app, _dir) = test_app(pool.clone());
+    let cookie = login_cookie_as(&app, "fero").await;
+    let admin_cookie = login_cookie(&app).await;
+
+    let contact = json!({
+        "title_before": "Mgr.", "first_name": "  Fero  ", "middle_name": null,
+        "last_name": "Hrach", "title_after": "PhD.", "email": "fero@example.com",
+        "phone": "+421900000000"
+    });
+
+    // happy path: rename + set contact; response carries the normalized updated me
+    let (status, _, json) = call(
+        &app,
+        put_json(
+            "/api/me",
+            json!({ "username": "fero.hrach", "contact": contact }),
+            Some(&cookie),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["id"], json!(uid));
+    assert_eq!(json["username"], "fero.hrach");
+    assert_eq!(json["contact"]["first_name"], "Fero"); // trimmed
+    assert_eq!(json["contact"]["middle_name"], Value::Null);
+    assert_eq!(json["contact"]["email"], "fero@example.com");
+
+    // session still valid; old username no longer logs in, the new one does
+    let (status, _, json) = call(&app, get_cookie("/api/me", &cookie)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["username"], "fero.hrach");
+    let (status, _, _) = call(
+        &app,
+        post_json(
+            "/api/login",
+            json!({"username": "fero", "password_hash": TEST_PASSWORD}),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _, _) = call(
+        &app,
+        post_json(
+            "/api/login",
+            json!({"username": "fero.hrach", "password_hash": TEST_PASSWORD}),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // the contact row exists in the DB
+    let n: Option<i64> =
+        sqlx::query_scalar!("select count(*) from pii_contact where user_id = $1", uid)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(n, Some(1));
+
+    // 409: username taken by ANOTHER user — nothing changed
+    let (status, _, json) = call(
+        &app,
+        put_json(
+            "/api/me",
+            json!({ "username": "admin", "contact": null }),
+            Some(&cookie),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(json["code"], "conflict");
+    let (_, _, json) = call(&app, get_cookie("/api/me", &cookie)).await;
+    assert_eq!(json["username"], "fero.hrach");
+    assert_eq!(json["contact"]["email"], "fero@example.com");
+
+    // keeping the SAME username is fine (no conflict with oneself)
+    let (status, _, _) = call(
+        &app,
+        put_json(
+            "/api/me",
+            json!({ "username": "fero.hrach", "contact": contact }),
+            Some(&cookie),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // 422: bad username / invalid email / too-long phone
+    let (status, _, json) = call(
+        &app,
+        put_json(
+            "/api/me",
+            json!({ "username": "AB", "contact": null }),
+            Some(&cookie),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(json["code"], "validation_failed");
+    let (status, _, json) = call(
+        &app,
+        put_json(
+            "/api/me",
+            json!({ "username": "fero.hrach", "contact": { "email": "not-an-email" } }),
+            Some(&cookie),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(json["message"].as_str().unwrap().contains("contact.email"));
+    let long_phone = "1".repeat(33);
+    let (status, _, _) = call(
+        &app,
+        put_json(
+            "/api/me",
+            json!({ "username": "fero.hrach", "contact": { "phone": long_phone } }),
+            Some(&cookie),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // upsert: a second PUT updates the same row (no duplicate)
+    let (status, _, json) = call(
+        &app,
+        put_json(
+            "/api/me",
+            json!({ "username": "fero.hrach", "contact": { "email": "novy@example.com", "last_name": "Hrach" } }),
+            Some(&cookie),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["contact"]["email"], "novy@example.com");
+    assert_eq!(json["contact"]["first_name"], Value::Null);
+    let n: Option<i64> =
+        sqlx::query_scalar!("select count(*) from pii_contact where user_id = $1", uid)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(n, Some(1));
+
+    // contact: null deletes the row
+    let (status, _, json) = call(
+        &app,
+        put_json(
+            "/api/me",
+            json!({ "username": "fero.hrach", "contact": null }),
+            Some(&cookie),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["contact"], Value::Null);
+    let n: Option<i64> =
+        sqlx::query_scalar!("select count(*) from pii_contact where user_id = $1", uid)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(n, Some(0));
+
+    // anon → 401
+    let (status, _, _) = call(
+        &app,
+        put_json(
+            "/api/me",
+            json!({ "username": "x.y", "contact": null }),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // the admin user list carries the contact read-only
+    let (status, _, _) = call(
+        &app,
+        put_json(
+            "/api/me",
+            json!({ "username": "fero.hrach", "contact": { "first_name": "Fero", "last_name": "Hrach", "email": "fero@example.com" } }),
+            Some(&cookie),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, json) = call(&app, get_cookie("/api/users", &admin_cookie)).await;
+    assert_eq!(status, StatusCode::OK);
+    let row = json
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["username"] == "fero.hrach")
+        .unwrap()
+        .clone();
+    assert_eq!(row["contact"]["email"], "fero@example.com");
+}
+
+/// docs/010: POST /api/users rows accept an optional `contact` (inserted into pii_contact
+/// in the same tx; per-row 422 with field `contact.*` on invalid values; all-or-nothing);
+/// remove_user deletes the pii_contact row (PII must not linger on a removed user).
+#[sqlx::test(migrations = "./migrations")]
+async fn user_create_with_contact_and_remove_cleans_pii(pool: PgPool) {
+    seed(&pool).await;
+    let (app, _dir) = test_app(pool.clone());
+    let cookie = login_cookie(&app).await;
+
+    // happy path: contact on one row, none on the other
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            "/api/users",
+            json!([
+                {"username": "anna", "contact": {"first_name": "Anna", "last_name": "Kovac", "email": "anna@example.com"}},
+                {"username": "brano"}
+            ]),
+            Some(&cookie),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr[0]["contact"]["email"], "anna@example.com");
+    assert_eq!(arr[1]["contact"], Value::Null);
+    let anna = arr[0]["id"].as_i64().unwrap() as i32;
+    let n: Option<i64> =
+        sqlx::query_scalar!("select count(*) from pii_contact where user_id = $1", anna)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(n, Some(1));
+
+    // per-row 422 on an invalid contact — nothing created (all-or-nothing)
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            "/api/users",
+            json!([{"username": "clovek", "contact": {"email": "zle"}}]),
+            Some(&cookie),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let errs = json["errors"].as_array().unwrap();
+    assert_eq!(errs.len(), 1);
+    assert_eq!(errs[0]["row"], 1);
+    assert_eq!(errs[0]["field"], "contact.email");
+    let n: Option<i64> =
+        sqlx::query_scalar!("select count(*) from app_user where username = 'clovek'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(n, Some(0));
+
+    // an all-empty contact creates no pii_contact row
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            "/api/users",
+            json!([{"username": "dusan", "contact": {"first_name": " ", "email": ""}}]),
+            Some(&cookie),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let dusan = json[0]["id"].as_i64().unwrap() as i32;
+    assert_eq!(json[0]["contact"], Value::Null);
+    let n: Option<i64> =
+        sqlx::query_scalar!("select count(*) from pii_contact where user_id = $1", dusan)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(n, Some(0));
+
+    // remove_user deletes the pii_contact row
+    let (status, _, _) = call(
+        &app,
+        post_json(
+            &format!("/api/users/{anna}/disable"),
+            json!({}),
+            Some(&cookie),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, _) = call(
+        &app,
+        post_json(
+            &format!("/api/users/{anna}/remove"),
+            json!({}),
+            Some(&cookie),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let n: Option<i64> =
+        sqlx::query_scalar!("select count(*) from pii_contact where user_id = $1", anna)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(n, Some(0));
 }
