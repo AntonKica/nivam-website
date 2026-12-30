@@ -13,24 +13,19 @@ history + `docs/adr/` (ADR-001/002/003/004) + `docs/architecture.md`.
 - **User contacts** (deferred from the CSV-import feature, now implemented as 008 —
   `docs/008-csv-import/`): schema + import of mail/phone/address, read-only in-app,
   data owned externally.
+- **Email client module: mail client integration and mailing token activations**:
+  - (a) a mail client module shall be created providing an API to send mails utilising
+    TLS and an API key with the provider webglobe.sk;
+  - (b) when an activation token is (re)generated, a mail with the activation link shall be
+    sent to the user (needs the user's mail address — see "User contacts" above);
+  - (c) reasonable limits and controls shall be set on the client module preventing spam
+    and abuse from accidental/malicious acts;
+  - (d) API and client shall allow updating the mail configuration, e.g. API key rotation,
+    limit configuration, an explicit whitelist of receivers, or default cc/bcc recipients;
+  - (e) the administrator shall be notified via a suitable client page when there is an
+    issue with the mail client.
+  - ADR when implemented (provider, secret storage for the API key, rate limits).
 - **UI cleanup and user login page** — one feature resolving:
-- **CSV import**: two viable options, to be refined per import target (gated by the role
-  model, ADR-004):
-  - *Option 0 — ops-side*: script / `examples/` binary + `psql \copy` (like
-    `make db-seed`). Best for one-off loads (initial user list — organisers are stable,
-    their data is not maintained by this app).
-  - *Option 1 — in-app, role-gated*: client parses CSV (pure helper in
-    `client/src/app/core/pure.ts`, vitest-covered; xlsx converted offline) → editable
-    preview grid with local format checks (on blur/submit, never per keystroke) → one
-    JSON POST → API validates all rows (pure fn, no DB), 422 with per-row
-    `{row, field, message}` on any invalid row, else inserts in a single transaction
-    (unique violations → 409). All-or-nothing; per-row errors mapped back onto grid rows.
-    Best for the recurring annual import (e.g. competition dates → `pos_round_category`).
-  - CSV-only in-app. Passwords never come from CSV. Client validation is advisory only;
-    the API is the single authoritative validator (no duplicated semantic rules).
-  - Deferred, separate feature: user contacts (mail/phone/address) — schema + import,
-    read-only in-app, data owned externally.
-- **UI cleanup and user login page** (after CSV import) — one feature resolving:
   - (a) user shall see their current location on a page (e.g. breadcrumb / context in
     the header: pos → round → category);
   - (b) user shall reasonably navigate back within a page (to a parent page);
@@ -101,3 +96,10 @@ history + `docs/adr/` (ADR-001/002/003/004) + `docs/architecture.md`.
   `git commit --fixup` + `git rebase --autosquash` is appropriate for changes already
   committed on an unpushed feature branch, when separate per-category commits are
   required, and how the agent should ask before any git write.
+- **Application configuration**: specify server configuration for identified culprits and
+  reasonable limits — this requires first identifying such places within this application
+  (e.g. upload size/count limits in `api/src/documents.rs`, request body size and rate limits
+  in `api/src/app.rs`, session/activation-token lifetimes, bulk-endpoint row limits in
+  `api/src/users.rs`, CSV import file size in the client). Outcome: a config table (env vars
+  with defaults, like `api/src/main.rs::main`), the enforcement point per culprit, and
+  matching client-side behaviour. ADR if the configuration model itself changes.
