@@ -1,0 +1,34 @@
+// Source-level guards for the global auth bar (docs/009): TestBed cannot resolve
+// templateUrl under plain vitest (see app.spec.ts), so assert against the raw sources.
+import { describe, it, expect } from 'vitest';
+import '@angular/compiler';
+// @ts-expect-error vite raw import
+import template from './auth-bar.html?raw';
+// @ts-expect-error vite raw import
+import source from './auth-bar.ts?raw';
+
+describe('auth-bar template (docs/009)', () => {
+  it('renders the logged-in format: user, konto/logout links, type and role labels', () => {
+    expect(template).toContain('Prihlásený:');
+    expect(template).toContain('{{ m.username }}');
+    expect(template).toContain('routerLink="/account"');
+    expect(template).toContain('routerLink="/logout"');
+    expect(template).toContain('typeLabel(m.type)');
+    expect(template).toContain('roleText(m.roles)');
+  });
+  it('renders the logged-out format with a login link', () => {
+    expect(template).toContain('Neprihlásený');
+    expect(template).toContain('routerLink="/login"');
+  });
+  it('shows the admin link only for admins', () => {
+    expect(template).toContain('isAdmin(m.roles)');
+    expect(template).toContain('/admin/user-management');
+  });
+});
+
+describe('auth-bar session refresh (docs/009 bugfix)', () => {
+  it('reloads /api/me on every navigation end (login/logout do not recreate the root bar)', () => {
+    expect(source).toContain('NavigationEnd');
+    expect(source).toContain('this.load()');
+  });
+});
