@@ -328,6 +328,36 @@ export function parseUserCsv(text: string): UserCsvResult {
   return { users, fileError: parsed.fileError, errors };
 }
 
+/**
+ * Validate the editable user-creation rows of the single form on /admin/user-management
+ * (row = 1-based list index — the same numbering the server uses in 422 `errors`):
+ * username rules + duplicates within the list.
+ */
+export function validateUserRows(rows: string[]): CsvRowError[] {
+  const errors: CsvRowError[] = [];
+  const seen = new Map<string, number>();
+  rows.forEach((raw, idx) => {
+    const row = idx + 1;
+    const username = raw.trim();
+    const invalid = validateUsername(username);
+    if (invalid) {
+      errors.push({ row, field: 'username', message: invalid });
+      return;
+    }
+    const first = seen.get(username);
+    if (first !== undefined) {
+      errors.push({
+        row,
+        field: 'username',
+        message: `duplicitné meno v zozname (prvý výskyt na riadku ${first})`,
+      });
+      return;
+    }
+    seen.set(username, row);
+  });
+  return errors;
+}
+
 export interface RoleMappingCsvContext {
   /** Assignable users (`type == 'competition_official'`), looked up by username. */
   users: UserRow[];

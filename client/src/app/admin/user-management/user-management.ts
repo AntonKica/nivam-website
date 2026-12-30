@@ -1,8 +1,11 @@
 // Admin user-management page (docs/007-user-mgmt, docs/008-csv-import): user table with
-// per-state actions; create-user form ({username} only — type is always competition_official,
-// roles are assigned on the role-mapping page via PUT /api/role-mapping); bulk CSV import of
-// users (POST /api/users with a list — 201 returns each created user with its activation
-// token); issued activation tokens shown to the admin (handed over out-of-band — no email yet).
+// per-state actions; ONE create form (docs/008) — an editable list of username rows
+// (add/remove/edit in place), CSV import fills the SAME rows, and one submit posts the
+// whole list to POST /api/users (201 returns each created user with its activation
+// token; 422 per-row errors map back onto the rows). Every created user is
+// type=competition_official, state=pending_activation; roles are assigned on the
+// role-mapping page via PUT /api/role-mapping. Issued activation tokens are shown to the
+// admin (handed over out-of-band — no email yet).
 // Route: /admin/user-management (adminGuard). View-model logic in user-management-view.ts.
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -10,9 +13,9 @@ import { RouterLink } from '@angular/router';
 import { Title } from '@angular/platform-browser';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, apiErrorMessage, apiRowErrors } from '../../core/api.service';
-import type { CreateUserRequest, UserAction, UserRow } from '../../core/api.models';
+import type { UserAction, UserRow } from '../../core/api.models';
 import { downloadTextFile } from '../../core/download';
-import { validateUsername, type CsvRowError } from '../../core/pure';
+import { type CsvRowError } from '../../core/pure';
 import {
   USER_CSV_TEMPLATE,
   actionLabel,
@@ -21,6 +24,7 @@ import {
   stateLabel,
   typeLabel,
   userActions,
+  validateUserRows,
 } from './user-management-view';
 
 @Component({
@@ -39,15 +43,16 @@ export class UserManagement {
   protected readonly tokens = signal<{ username: string; token: string }[]>([]);
   protected readonly busy = signal(false);
 
-  // create form: {username} only — type is always competition_official (docs/008)
-  protected username = '';
+  /** The single create form: an editable list of username rows (plain property for ngModel). */
+  protected rows: string[] = [''];
+  /** Per-row errors of the create form (row = 1-based list index, same as server 422 rows). */
+  protected readonly rowErrors = signal<CsvRowError[]>([]);
   protected readonly formError = signal('');
 
-  // user csv import (docs/008): validated preview + per-row errors, one bulk POST on confirm
+  // csv import state (fills `rows`; the whole file is rejected on any error)
   protected readonly csvName = signal('');
   protected readonly csvFileError = signal('');
   protected readonly csvErrors = signal<CsvRowError[]>([]);
-  protected readonly csvPreview = signal<CreateUserRequest[] | null>(null);
 
   protected readonly userActions = userActions;
   protected readonly actionLabel = actionLabel;
@@ -70,27 +75,57 @@ export class UserManagement {
     }
   }
 
-  protected async create(): Promise<void> {
+  protected addRow(): void {
+    this.rows = [...this.rows, ''];
+  }
+
+  protected removeRow(index: number): void {
+    if (this.rows.length <= 1) return; // keep at least one row
+    this.rows = this.rows.filter((_, i) => i !== index);
+  }
+
+  /** Error message for form row `index` (1-based row number in `rowErrors`). */
+  protected rowError(index: number): string {
+    return this.rowErrors().find((e) => e.row === index + 1)?.message ?? '';
+  }
+
+  /**
+   * One bulk POST /api/users with ALL rows (all-or-nothing server-side). Client-side row
+   * validation runs first; on a server 422 the per-row `errors` (row = 1-based list
+   * index) map back onto the rows.
+   */
+  protected async submit(): Promise<void> {
     this.formError.set('');
-    const uErr = validateUsername(this.username);
-    if (uErr) {
-      this.formError.set(uErr);
+    this.csvFileError.set('');
+    this.csvErrors.set([]);
+    const errs = validateUserRows(this.rows);
+    if (errs.length > 0) {
+      this.rowErrors.set(errs);
       return;
     }
+    this.rowErrors.set([]);
     this.busy.set(true);
     try {
-      const created = await firstValueFrom(this.api.createUsers([{ username: this.username }]));
+      const created = await firstValueFrom(
+        this.api.createUsers(this.rows.map((u) => ({ username: u.trim() }))),
+      );
       this.tokens.set(created.map((c) => ({ username: c.username, token: c.activation_token })));
-      this.username = '';
+      this.rows = [''];
+      this.csvName.set('');
       await this.load();
     } catch (e) {
       this.formError.set(apiErrorMessage(e));
+      this.rowErrors.set(apiRowErrors(e));
     } finally {
       this.busy.set(false);
     }
   }
 
-  /** Parse + validate the picked csv; on success stage the rows as a preview (no request yet). */
+  /**
+   * Parse + validate the picked csv (header must contain `username`; per-row errors
+   * reject the whole file). On success the parsed rows FILL the create form — no request
+   * yet, the admin can still edit and then submit via the single form button.
+   */
   protected async onCsvFile(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -98,38 +133,14 @@ export class UserManagement {
     const text = await file.text();
     input.value = ''; // allow re-picking the same file
     const res = parseUserCsv(text);
-    this.csvName.set(file.name);
+    const ok = !res.fileError && res.errors.length === 0;
+    this.csvName.set(ok ? file.name : '');
     this.csvFileError.set(res.fileError ? `${file.name}: ${res.fileError}` : '');
     this.csvErrors.set(res.errors);
-    this.csvPreview.set(res.fileError || res.errors.length > 0 ? null : res.users);
-  }
-
-  protected clearCsv(): void {
-    this.csvName.set('');
-    this.csvFileError.set('');
-    this.csvErrors.set([]);
-    this.csvPreview.set(null);
-  }
-
-  /**
-   * One bulk POST /api/users with the previewed rows (all-or-nothing server-side). On a 422
-   * the per-row `errors` map back onto the preview rows (server row = 1-based list index).
-   */
-  protected async confirmCsvImport(): Promise<void> {
-    const rows = this.csvPreview();
-    if (!rows || rows.length === 0) return;
-    this.busy.set(true);
-    this.csvErrors.set([]);
-    try {
-      const created = await firstValueFrom(this.api.createUsers(rows));
-      this.tokens.set(created.map((c) => ({ username: c.username, token: c.activation_token })));
-      this.clearCsv();
-      await this.load();
-    } catch (e) {
-      this.formError.set(apiErrorMessage(e));
-      this.csvErrors.set(apiRowErrors(e));
-    } finally {
-      this.busy.set(false);
+    if (ok) {
+      this.rows = res.users.map((u) => u.username);
+      this.rowErrors.set([]);
+      this.formError.set('');
     }
   }
 

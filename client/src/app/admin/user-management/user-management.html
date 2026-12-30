@@ -50,24 +50,9 @@
     </tbody>
   </table>
 
-  <h2>Nový používateľ</h2>
-  <form (ngSubmit)="create()">
-    <p>
-      <input [(ngModel)]="username" name="username" placeholder="Prihlasovacie meno" />
-    </p>
-    <p class="hint">
-      Používateľ sa vytvorí ako odborný garant; role (predseda / vedúci autorského kolektívu) sa
-      priraďujú na stránke rolí.
-    </p>
-    <button type="submit" [disabled]="busy()">Vytvoriť</button>
-    @if (formError()) {
-      <span class="error">{{ formError() }}</span>
-    }
-  </form>
-
-  <h2>Import používateľov z CSV</h2>
+  <h2>Noví používatelia</h2>
   <p>
-    <button type="button" (click)="csvInput.click()" [disabled]="busy()">Vybrať CSV súbor</button>
+    <button type="button" (click)="csvInput.click()" [disabled]="busy()">Importovať CSV</button>
     <button type="button" (click)="downloadTemplate()">Stiahnuť šablónu</button>
     <input #csvInput type="file" accept=".csv,text/csv" hidden (change)="onCsvFile($event)" />
   </p>
@@ -87,22 +72,51 @@
       }
     </ul>
   }
-  @if (csvPreview(); as rows) {
-    <p class="hint">{{ csvName() }} — {{ rows.length }} používateľov pripravených na vytvorenie:</p>
+  @if (csvName()) {
+    <p class="hint">Načítané zo súboru {{ csvName() }} — upravte riadky a odošlite.</p>
+  }
+
+  <form (ngSubmit)="submit()">
     <table>
       <tbody>
         @for (r of rows; track $index) {
           <tr>
-            <td>{{ r.username }}</td>
+            <td>
+              <input
+                [(ngModel)]="rows[$index]"
+                name="row-{{ $index }}"
+                placeholder="Prihlasovacie meno"
+                [disabled]="busy()"
+              />
+            </td>
+            <td>
+              @if (rowError($index)) {
+                <span class="error">{{ rowError($index) }}</span>
+              }
+            </td>
+            <td>
+              <button
+                type="button"
+                (click)="removeRow($index)"
+                [disabled]="busy() || rows.length <= 1"
+              >
+                Odstrániť
+              </button>
+            </td>
           </tr>
         }
       </tbody>
     </table>
     <p>
-      <button type="button" (click)="confirmCsvImport()" [disabled]="busy()">
-        Vytvoriť {{ rows.length }} používateľov
-      </button>
-      <button type="button" (click)="clearCsv()" [disabled]="busy()">Zrušiť import</button>
+      <button type="button" (click)="addRow()" [disabled]="busy()">Pridať riadok</button>
     </p>
-  }
+    <p class="hint">
+      Všetci vytvorení používatelia sú odborní garanti (čakajú na aktiváciu); role sa priraďujú na
+      stránke rolí. Odoslaním sa vytvoria všetky riadky naraz (alebo žiadny).
+    </p>
+    <button type="submit" [disabled]="busy()">Vytvoriť ({{ rows.length }})</button>
+    @if (formError()) {
+      <span class="error">{{ formError() }}</span>
+    }
+  </form>
 }

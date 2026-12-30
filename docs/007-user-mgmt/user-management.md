@@ -24,7 +24,7 @@ and the admin UI/API on top of it.
   (`type: 'admin'` → 403), and only `competition_official` users can hold pos-scoped
   roles — referencing an `admin`-type user in a role mapping → 403.
 - User creation is decoupled from role assignment: `POST /api/users` takes a **list** of
-  `{username}` only (docs/008; the client's single-create form posts a one-element list) —
+  `{username}` only (docs/008; the client's create form is one editable multi-row list) —
   every user is created `type = 'competition_official'`, `state = 'pending_activation'`,
   with a fresh activation token in the 201 response. Chairman/author-leader assignments
   (with pos/categories) are set via the single whole-mapping bulk endpoint
@@ -99,13 +99,15 @@ role, 401 without session; errors are ADR-003 `{code,message}`)
 - `/admin/user-management` — table (username, `type`, state, created by, role summary,
   actions), `state='removed'` never listed: `initial` → generate token;
   `pending_activation` → regenerate; `active` → disable; `disabled` → reset / reactivate /
-  remove. Create-user form takes `{username}` only (every created user is
-  `competition_official`; docs/008). CSV import (docs/008): "Vybrať CSV súbor" parses +
-  validates client-side (`username` header; per-row errors reject the whole file), shows a
-  preview grid, and "Vytvoriť N používateľov" posts ONE list to `POST /api/users`; 422
-  per-row `errors` map back onto the preview rows. Issued activation tokens (single create,
-  bulk import, regenerate) are listed for the admin to hand over out-of-band (no email yet).
-  Both the form and the import have a template-download button.
+  remove. ONE create form (docs/008): an editable list of username rows (Pridať riadok /
+  Odstrániť / edit in place); CSV import ("Importovať CSV" + "Stiahnuť šablónu") parses the
+  file client-side (required `username` column, extra columns ignored; any per-row error
+  rejects the whole file) and fills the SAME rows; one submit posts the whole list to
+  `POST /api/users` — every created user is `competition_official`, `pending_activation`,
+  and the 201 returns each user's activation token; client-side row validation and server
+  422 per-row `errors` are shown on the form rows (row = 1-based list index). Issued
+  activation tokens (bulk create, regenerate) are listed for the admin to hand over
+  out-of-band (no email yet).
 - `/admin/user-management/role-mapping` — ALL poses shown, each with a chairman select + a
   table of only the pos's author_leader rows (columns = pos categories) behind ONE "Upraviť"
   button (docs/008: whole-mapping edit mode, not per-pos). Edit mode: the row's first

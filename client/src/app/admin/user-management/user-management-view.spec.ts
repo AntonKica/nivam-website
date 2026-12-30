@@ -28,6 +28,7 @@ import {
   withLeaderCategory,
   withLeaderUser,
   withoutLeaderCategory,
+  validateUserRows,
 } from './user-management-view';
 
 const user = (over: Partial<UserRow>): UserRow => ({
@@ -386,5 +387,21 @@ describe('parseRoleMappingCsv', () => {
     );
     expect(ok.fileError).toBeNull();
     expect(ok.errors).toEqual([]);
+  });
+});
+
+describe('validateUserRows (single create form, row = 1-based list index)', () => {
+  it('accepts valid distinct usernames', () => {
+    expect(validateUserRows(['alice', 'bob_1'])).toEqual([]);
+  });
+  it('trims whitespace before validating', () => {
+    expect(validateUserRows(['  alice  '])).toEqual([]);
+  });
+  it('reports invalid usernames and duplicates with 1-based rows', () => {
+    const errs = validateUserRows(['alice', 'BAD', 'alice']);
+    expect(errs.map((e) => e.row)).toEqual([2, 3]);
+    expect(errs[0].field).toBe('username');
+    expect(errs[1].message).toContain('duplicitné');
+    expect(errs[1].message).toContain('riadku 1');
   });
 });

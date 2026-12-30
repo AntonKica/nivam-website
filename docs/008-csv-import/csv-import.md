@@ -88,12 +88,12 @@ converted offline). Resolves the backlog "CSV import" item.
 - `parseCsv(text)` pure helper in `core/pure.ts` + spec: comma delimiter, RFC 4180
   quoting, UTF-8 BOM strip, header validation, per-row `{row, field, message}` errors.
   `parseUserCsv` / `parseRoleMappingCsv` map parsed rows to per-row validation.
-- User-management page: "Import CSV" + template-download buttons → file picker → parse →
-  preview grid
-  (username per row, row errors highlighted) → one POST `/api/users` with the list →
-  on success reload the user list and show the returned activation tokens for hand-out;
-  on 422 map `errors[]` back onto the grid rows. The single-create form posts a
-  one-element list to the same endpoint.
+- User-management page: ONE create form — an editable list of username rows (add/remove/
+  edit in place). "Import CSV" + template-download buttons → file picker → parse →
+  validate client-side (per-row errors reject the whole file) → the parsed rows FILL the
+  same form rows; one submit posts the whole list as ONE POST `/api/users` → on success
+  reload the user list and show the returned activation tokens for hand-out; client-side row
+  validation and server 422 `errors[]` both map onto the form rows (row = 1-based list index).
 - Role-mapping page: one **whole-mapping edit mode** (no more per-pos edit) — a single
   draft holds the mapping of all poses; "Import CSV" and manual edits (chairman select,
   leader rows, add/remove row, per-pos sections) all just modify that one draft.
@@ -138,9 +138,10 @@ converted offline). Resolves the backlog "CSV import" item.
   presence-only header check, extra columns ignored);
   `parseUserCsv`/`parseRoleMappingCsv` + header/template constants in
   `client/src/app/admin/user-management/user-management-view.ts`; `apiRowErrors` in
-  `core/api-wire.ts`; `downloadTextFile` in `core/download.ts`. User page: the create form
-  posts a one-element list; CSV import shows a preview grid and maps 422 `errors` back onto
-  the rows. Role-mapping page: one whole-mapping draft for all poses; CSV import replaces
+  `core/api-wire.ts`; `downloadTextFile` in `core/download.ts`. User page: ONE editable
+  row list (add/remove/edit) — CSV import fills the same rows, one submit POSTs the whole
+  list, client/server per-row errors map onto the rows. Role-mapping page: one
+  whole-mapping draft for all poses; CSV import replaces
   the draft (edit mode on, NOT submitted — one `PUT` on "Uložiť zmeny"); both pages have
   template-download buttons.
 - Tests: api `make test-api` 28/28; client `npm test` 112/112 (`parseCsvRows`/`parseCsv`
