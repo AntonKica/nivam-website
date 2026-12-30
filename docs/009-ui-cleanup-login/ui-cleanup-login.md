@@ -27,9 +27,16 @@ Status: **implemented** (2026-12-30, branch `feat/009-ui-cleanup-login`). Resolv
   školskom roku {schoolYear}" (dynamic `schoolYearLabel(yyOf())` — moved from
   `terminovnik-view.ts` to `core/pure.ts` — renders "2026/2027" today), under h2
   "Dostupné stránky" a list linking `/terminovnik`, `/timeline`, `/account`.
-- (b) Every page has a link back to `/`: the global topbar carries a `nivam` home link at the
+- (b) Every page has a link back to `/`: the global topbar carries a `NIVaM` home link at the
   left edge (`core/auth-bar.html`, `.home` in `auth-bar.css`) — one shell element covers all
-  pages. The `/account` back link now correctly points to `/terminovnik` (was `/`).
+  pages. The `/account` back link now correctly points to `/terminovnik` (was `/`). The
+  redundant `← termínovník` link was removed from `/timeline`.
+- The admin link `Správa používateľov` moved from the auth bar to the home page: shown in the
+  "Dostupné stránky" list only when `/api/me` reports the administrator role
+  (`home/home.ts` `admin` signal). The topbar home link label is `NIVaM`.
+- On `/podklady/:pos/:round/:category` the links ("Odovzdanie dokumentov →", "← späť na
+  termínovník") moved above the `Aktuálny stav` h2, matching the link position on the documents
+  submission page (`/documents/...`: back link right after the context, before its h2).
 
 ## Requests / decisions (user, 2026-12-30)
 
