@@ -12,6 +12,10 @@ Hardcoded enum `Role` in `api/src/auth.rs` (snake_case = `role_code` in the DB):
 | `chairman` | one `pos_code` | manages that POS |
 | `author_leader` | one `pos_code` + explicit rows in `app_user_role_category` | leads the listed categories only — **no rows = no categories** |
 
+Since migration 0005 (docs/007-user-mgmt) `app_user.type` additionally records the creation
+context (`admin` / `competition_official`, enum `UserType` in `api/src/auth.rs`); `admin` is
+seed-only and never granted via the API. Permission checks stay role-row based.
+
 ## Route matrix
 
 | Method | Path | Access |

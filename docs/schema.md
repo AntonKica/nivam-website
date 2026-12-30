@@ -7,7 +7,8 @@ PostgreSQL. **Source of truth: `api/migrations/NNNN_name.up.sql` / `.down.sql`**
 ## 1. Source of truth & seeds
 
 - Migrations: `api/migrations/` (currently `0001_create_enums`, `0002_round_document_submission`,
-  `0003_create_app_user`). Applied in order by sqlx; `_sqlx_migrations` table tracks them.
+  `0003_create_app_user`, `0004_add_app_user_roles`, `0005_user_lifecycle`).
+  Applied in order by sqlx; `_sqlx_migrations` table tracks them.
 - Seeds (`make db-seed`, psql `\copy` from `enums/*.csv`):
   - `pos_enum.csv` → `pos`, `round_enum.csv` → `round`,
     `competition_document_part_enum.csv` → `competition_document_part`
@@ -32,8 +33,12 @@ pos 1────< pos_category 1────< pos_round_category >────1
                                                  >────1 competition_document_type
 
 app_user 1────< app_user_role >────0..1 pos      (pos_code '' = global scope; no FK on '')
-             1│
-              └────< app_user_role_category >────1 pos_category
+  │          1│
+  │           └────< app_user_role_category >────1 pos_category
+  │
+  ├────0..1 app_user (created_by self-FK nullable, state, type)
+  │
+  └────1 app_user_activation                 (single-use activation token)
 ```
 
 ## 3. Table reference
@@ -60,7 +65,7 @@ app_user 1────< app_user_role >────0..1 pos      (pos_code '' = 
 
 | Table | Columns | Notes |
 |---|---|---|
-| `app_user` | `id` serial PK, `username` unique, `password_hash` (argon2 PHC), `last_logged_in` timestamp null | created manually on server via `examples/hash_password.rs` |
+| `app_user` | `id` serial PK, `username` unique, `password_hash` (argon2 PHC; nullable since `0005`), `last_logged_in` timestamp null | created manually on server via `examples/hash_password.rs`; altered by `0005` (see below) |
 
 ### Roles (`0004`, ADR-004)
 
@@ -68,6 +73,14 @@ app_user 1────< app_user_role >────0..1 pos      (pos_code '' = 
 |---|---|---|
 | `app_user_role` | `user_id` FK→app_user (cascade), `role_code` text CHECK in (`administrator`,`chairman`,`author_leader`), `pos_code` text not null default `''`, PK(user_id, role_code, pos_code) | one row per user+role+scope; `pos_code = ''` = global (administrator); no FK on `pos_code` (`''` is not a pos row); roles are a hardcoded enum in `api/src/auth.rs::Role`, not a lookup table (`role` is a reserved word in PostgreSQL) |
 | `app_user_role_category` | `user_id`, `role_code` (must be `author_leader`), `pos_code`, `category_code`, PK(all), FK→app_user_role (cascade), FK(pos_code, category_code)→pos_category | explicit category list of an author-leader assignment; **no rows = no categories** |
+
+### User lifecycle (`0005`, docs/007-user-mgmt/)
+
+| Table | Columns | Notes |
+|---|---|---|
+| `app_user` (altered) | + `state` text not null default `'initial'` CHECK in (`initial`,`pending_activation`,`active`,`disabled`,`removed`); + `created_by` integer null FK→app_user (self); + `type` text not null default `'competition_official'` CHECK in (`admin`,`competition_official`); `password_hash` now nullable; existing rows backfilled to `state='active'`, and to `type='admin'` where an `administrator` role row exists | `state`: hardcoded Rust enum `api/src/auth.rs::UserState` (ADR-004 pattern, no PG enum); only `active` may log in or hold a session (401 otherwise); `removed` = soft delete — row kept for `created_by` audit, hidden from listings. `type`: hardcoded Rust enum `api/src/auth.rs::UserType` (wire field `type`), creation context; `admin` is seed-only, never created via the API (403) |
+| `app_user_activation` | `user_id` PK FK→app_user (cascade), `activation_token` uuid unique default `gen_random_uuid()`, `created_on` timestamp default UTC now, `expires_on` timestamp (app-set, created_on + 30 days), `activated` bool default false | single-use activation token; generated/refreshed by an administrator via `POST /api/users/{id}/activation-token` |
+| index `app_user_role_one_chairman_per_pos` | `create unique index on app_user_role (pos_code) where role_code = 'chairman'` | exactly one chairman per pos, DB-enforced; the only writer of pos-scoped roles is `PUT /api/pos/{pos}/role-mapping` (single tx) |
 
 ### Endpoint ↔ table map
 
@@ -78,6 +91,8 @@ app_user 1────< app_user_role >────0..1 pos      (pos_code '' = 
 | `GET/POST/DELETE /api/document/...` (POST/DELETE role-guarded) | round_document_submission, pos_round_category, pos, pos_category, round_category_submission_info + part/type lookups; guard reads app_user + app_user_role(+_category) |
 | `GET/POST /api/round-info/...` (POST admin-only) | round_category_submission_info, pos_round_category; guard reads app_user + app_user_role |
 | `POST /api/login`, `GET /api/me` | app_user (+ app_user_role on authenticated requests) |
+| `GET/POST /api/users`, `POST /api/users/{id}/...`, `PUT /api/pos/{pos}/role-mapping` (admin-only; the only writer of pos-scoped roles) | app_user, app_user_role, app_user_role_category, app_user_activation |
+| `GET/POST /api/activation/{token}` (anonymous) | app_user, app_user_activation |
 
 ## 4. Conventions
 

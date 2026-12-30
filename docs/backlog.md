@@ -4,10 +4,12 @@ Not scheduled; each item becomes its own task (propose → review → implement)
 architectural, gets an ADR in `docs/adr/`. Resolved items are removed here and live in git
 history + `docs/adr/` (ADR-001/002/003/004) + `docs/architecture.md`.
 
-- **User management (admin UI)**: lifecycle of `app_user` — create/edit/deactivate users and
-  assign roles (incl. pos/category scope) behind the administrator role. Until then, user
-  management on the test server is done by direct DB edits (see `docs/setup-test-server.md`).
-  The role model itself is done (ADR-004); this item blocks the CSV import item below.
+- **OpenAPI → TypeScript codegen for the client**: the API already serves
+  `/api-docs/openapi.json` (utoipa, `api/src/app.rs::ApiDoc`); evaluate `openapi-typescript`
+  generating the wire types now hand-maintained in `client/src/app/core/api.models.ts`.
+  Needs a committed `openapi.json` snapshot (dump step, e.g. a `#[test]` writing
+  `ApiDoc::openapi()`) + regeneration rule, and an ADR — decided 2026-12-29 to stay
+  hand-written for now (see `docs/007-user-mgmt/` discussion); revisit when the API grows.
 - **CSV import**: two viable options, to be refined per import target (gated by the role
   model, ADR-004):
   - *Option 0 — ops-side*: script / `examples/` binary + `psql \copy` (like

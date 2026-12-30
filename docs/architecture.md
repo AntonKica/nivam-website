@@ -31,6 +31,12 @@ ADR-003 `{"code","message"}` bodies, success is a plain payload — 201 only for
 | GET | `/api/round-info/{pos_code}/{round_code}/{category_code}` | `round_info.rs::round_info_get` | no |
 | POST | `/api/round-info/{pos_code}/{round_code}/{category_code}` | `round_info.rs::round_info_update` | yes — admin only (403) |
 | GET | `/api/timeline` | `timeline.rs::timeline` | no |
+| GET | `/api/users` | `users.rs::list_users` | yes — admin only (403) |
+| POST | `/api/users` | `users.rs::create_user` | yes — admin only (403) |
+| PUT | `/api/pos/{pos}/role-mapping` | `users.rs::update_pos_role_mapping` (only writer of pos-scoped roles; bulk replace of one pos's chairman/leaders, single tx) | yes — admin only (403) |
+| POST | `/api/users/{id}/activation-token` · `disable` · `reactivate` · `reset` · `remove` | `users.rs::*` state actions | yes — admin only (403) |
+| GET | `/api/activation/{token}` | `users.rs::activation_get` | no |
+| POST | `/api/activation/{token}` | `users.rs::activation_post` (sets password, state `active`) | no |
 | GET | `/swagger-ui`, `/api-docs/openapi.json` | Swagger UI (`app.rs::ApiDoc`) | no |
 
 ## 2. Components
@@ -46,7 +52,7 @@ ADR-003 `{"code","message"}` bodies, success is a plain payload — 201 only for
 
 Module layout: `api/src/main.rs` (thin binary) + `lib.rs` + per-concern modules (`app`, `auth`,
 `logging`, `error`, `util`, `enums`, `terminovnik`, `podklady`, `documents`, `round_info`,
-`timeline`) — ADR-002.
+`timeline`, `users`) — ADR-002.
 
 Direct crates of `nivam-api` (`api/Cargo.toml`; exact versions in `api/Cargo.lock`):
 
@@ -56,7 +62,7 @@ Direct crates of `nivam-api` (`api/Cargo.toml`; exact versions in `api/Cargo.loc
 | `axum-extra` | 0.10, `cookie`, `cookie-signed` | signed session cookie (`auth.rs`) |
 | `tower-http` | 0.6, `cors` | `cors_layer` in `app.rs::build_app` (backlog item 4) |
 | `sqlx` | 0.8, `runtime-tokio`, `postgres`, `chrono`, `macros` | all SQL: compile-time `query!` macros (ADR-001, `api/.sqlx/` offline cache); runtime `query` only for whitelisted dynamic tables (`enums.rs::code_exists`) |
-| `argon2` | 0.5 | password verify (`auth.rs::login`) |
+| `argon2` | 0.5 | password verify (`auth.rs::login`) + hashing on activation (`users.rs::activation_post`) |
 | `tokio` | 1, `macros`, `rt-multi-thread`, `fs` | async runtime; async fs writes (`documents.rs`) |
 | `serde` / `serde_json` | 1, `derive` / 1 | (de)serialization; multipart metadata parsing |
 | `chrono` + `chrono-tz` | 0.4 (`unstable-locales`, `serde`) + 0.10 | date/time math + Europe/Bratislava display (`util.rs`) |
@@ -91,9 +97,13 @@ signed cookie `nivam_session` = `{user_id}:{exp}`, 7-day TTL, HttpOnly, SameSite
 with `SESSION_SECRET`. The `AppUser` extractor (`api/src/auth.rs`) parses + expiry-checks the
 cookie on protected routes (401 otherwise) and resolves the full user — `app_user` row +
 `app_user_role` (+ `app_user_role_category`) — on every authenticated request (ADR-004), so
-grants/revocations apply immediately. `POST /api/logout` clears the cookie. No server-side
-session store. Write-route handlers guard via `is_admin()` / `can_manage_documents(pos, cat)`
-→ 403 `forbidden` when the role is insufficient; all GET routes except `/api/me` are anonymous.
+grants/revocations apply immediately. Only `state = 'active'` users may log in or hold a
+session (docs/007-user-mgmt: `login` and `resolve_app_user` 401 anything else, no state leak).
+`GET /api/me` returns username + `type` (creation context, `app_user.type`) + role assignments
+(the client admin guard checks `administrator`). `POST /api/logout` clears the cookie. No server-side
+session store. Write-route handlers guard via `require_admin()` / `is_admin()` /
+`can_manage_documents(pos, cat)` → 403 `forbidden` when the role is insufficient; all GET
+routes except `/api/me` are anonymous.
 
 ## 5. Document submit flow (multipart, auth, 100 MiB body limit)
 
@@ -187,6 +197,11 @@ Provisioning details: `docs/setup-test-server.md`.
 - `docs/004-roles/` — role model & route permission matrix.
 - `docs/005-build-identification/` — build id (`git describe` + UTC `YYYYMMDDHHMM`) in
   the API (`/api/health` via `api/build.rs`) and client (generated `version.ts`, footer).
+- `docs/007-user-mgmt/` — administrator-managed user lifecycle: `app_user.state` +
+  `app_user.type` (creation context; `admin` seed-only) + single-use activation tokens
+  (migration 0005), admin-only `/api/users*` routes (POST create takes `{username, type}`,
+  roles via bulk `PUT /api/pos/{pos}/role-mapping`, competition_official-only targets),
+  anonymous `/api/activation/{token}`, admin client pages under `/admin/...`.
 - `docs/adr/` — decision records (ADR-001 compile-time SQL, ADR-002 lib+bin split,
   ADR-003 ApiError, ADR-004 role model).
 - `docs/001-api-main/` was removed (2026-12-27, backlog item 6): it mapped the pre-split
