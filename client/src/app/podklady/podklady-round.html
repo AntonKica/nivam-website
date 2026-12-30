@@ -16,6 +16,14 @@
         }
       }
     </p>
+    <h2>{{ posName() }}</h2>
+    <ul>
+      @for (item of posInfo(); track item.key) {
+        <li>
+          <b>{{ item.key }}</b>: {{ item.value }}
+        </li>
+      }
+    </ul>
     <p>
       <a [routerLink]="['/documents', pos, round]">Odovzdanie dokumentov →</a>
     </p>

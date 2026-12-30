@@ -2,7 +2,7 @@
 // 'podklady' / 'podklady_round' Alpine components (legacy/src/main.js).
 import { describe, it, expect } from 'vitest';
 import type { PosRow, RoundInfoListRow, RoundRow } from '../core/api.models';
-import { orDash, podkladyHeading, rowsForRound, termText } from './podklady-view';
+import { orDash, podkladyHeading, posInfoItems, rowsForRound, termText } from './podklady-view';
 
 const pos: PosRow = {
   code: 'mo',
@@ -76,5 +76,32 @@ describe('termText / orDash', () => {
     expect(orDash(null)).toBe('-');
     expect(orDash('')).toBe('-');
     expect(orDash('5.1.2027')).toBe('5.1.2027');
+  });
+});
+
+describe('posInfoItems (docs/009)', () => {
+  it('resolves ročník, kolo, školský rok, kategória and termín (Slovak keys)', () => {
+    expect(
+      posInfoItems({
+        volume: 76,
+        round: 'domáce kolo',
+        year: '2026/2027',
+        category: 'A',
+        termin: '1.12.2026',
+      }),
+    ).toEqual([
+      { key: 'ročník', value: '76.' },
+      { key: 'kolo', value: 'domáce kolo' },
+      { key: 'školský rok', value: '2026/2027' },
+      { key: 'kategória', value: 'A' },
+      { key: 'termín', value: '1.12.2026' },
+    ]);
+  });
+  it('renders unknown ročník as — and omits missing kategória/termín', () => {
+    expect(posInfoItems({ volume: null, round: 'dk', year: '2026/2027', category: null })).toEqual([
+      { key: 'ročník', value: '—' },
+      { key: 'kolo', value: 'dk' },
+      { key: 'školský rok', value: '2026/2027' },
+    ]);
   });
 });

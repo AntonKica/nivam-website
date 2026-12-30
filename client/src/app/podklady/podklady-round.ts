@@ -6,8 +6,15 @@ import { Title } from '@angular/platform-browser';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, apiErrorMessage } from '../core/api.service';
 import type { RoundInfoListRow } from '../core/api.models';
-import { breadcrumb } from '../core/pure';
-import { orDash, podkladyHeading, rowsForRound, termText } from './podklady-view';
+import { breadcrumb, schoolYearLabel, yyOf } from '../core/pure';
+import {
+  orDash,
+  podkladyHeading,
+  posInfoItems,
+  rowsForRound,
+  termText,
+  type PosInfoItem,
+} from './podklady-view';
 
 @Component({
   selector: 'app-podklady-round',
@@ -31,6 +38,9 @@ export class PodkladyRound {
   protected readonly rows = signal<RoundInfoListRow[]>([]);
   protected readonly termText = termText;
   protected readonly orDash = orDash;
+  /** Pos info block under h2 (docs/009). */
+  protected readonly posName = signal('');
+  protected readonly posInfo = signal<PosInfoItem[]>([]);
 
   constructor() {
     this.title.setTitle('Podklady – kolo');
@@ -47,7 +57,18 @@ export class PodkladyRound {
       const pos = poses.find((p) => p.code === this.pos);
       const round = rounds.find((r) => r.code === this.round);
       this.heading.set(podkladyHeading(pos, round, this.pos, this.round));
-      this.rows.set(rowsForRound(all, this.round));
+      const rows = rowsForRound(all, this.round);
+      this.rows.set(rows);
+      // pos info block (docs/009): category = all categories of this round
+      this.posName.set(pos?.name ?? this.pos);
+      this.posInfo.set(
+        posInfoItems({
+          volume: pos?.volume ?? null,
+          round: round?.name ?? this.round,
+          year: schoolYearLabel(yyOf()),
+          category: rows.length > 0 ? rows.map((r) => r.category_code).join(', ') : null,
+        }),
+      );
     } catch (e) {
       this.error.set(apiErrorMessage(e));
     } finally {

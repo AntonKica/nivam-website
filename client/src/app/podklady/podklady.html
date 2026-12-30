@@ -16,17 +16,14 @@
         }
       }
     </p>
-    <p>
-      Kolo: <span>{{ d.round_label }}</span>
-    </p>
-    <p>
-      Kategória: <span>{{ d.category_code }}</span>
-    </p>
-    @if (d.termin) {
-      <p>
-        Termín: <span>{{ d.termin }}</span>
-      </p>
-    }
+    <h2>{{ posName() }}</h2>
+    <ul>
+      @for (item of posInfo(); track item.key) {
+        <li>
+          <b>{{ item.key }}</b>: {{ item.value }}
+        </li>
+      }
+    </ul>
     <p>
       <a [routerLink]="['/documents', pos, round, category]">Odovzdanie dokumentov →</a>
     </p>
