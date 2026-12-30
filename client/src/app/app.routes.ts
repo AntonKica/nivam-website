@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { Account } from './account/account';
 import { Activate } from './activate/activate';
+import { Home } from './home/home';
 import { RoleMapping } from './admin/role-mapping/role-mapping';
 import { UserManagement } from './admin/user-management/user-management';
 import { Login } from './login/login';
@@ -15,7 +16,7 @@ import { Terminovnik } from './terminovnik/terminovnik';
 import { Timeline } from './timeline/timeline';
 
 export const routes: Routes = [
-  { path: '', component: Terminovnik },
+  { path: '', component: Home }, // docs/009: top page; terminovnik lives at /terminovnik
   { path: 'terminovnik', component: Terminovnik },
   { path: 'podklady/:pos/:round', component: PodkladyRound },
   { path: 'podklady/:pos/:round/:category', component: Podklady },

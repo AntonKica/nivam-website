@@ -1,16 +1,16 @@
 // Termínovník page (legacy: terminovnik.html + Alpine 'terminovnik').
-// Routes: '' and 'terminovnik'. View-model logic lives in terminovnik-view.ts.
+// Route: 'terminovnik' (the '' route is the home page, docs/009).
+// View-model logic lives in terminovnik-view.ts.
 import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Title } from '@angular/platform-browser';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, apiErrorMessage } from '../core/api.service';
-import { yyOf } from '../core/pure';
+import { schoolYearLabel, yyOf } from '../core/pure';
 import {
   cellLabel,
   cellTitle,
   flattenTerminovnik,
-  schoolYearLabel,
   sortRounds,
   type RoundHead,
   type TermRow,

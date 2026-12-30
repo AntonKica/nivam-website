@@ -10,3 +10,10 @@
 .topbar a {
   margin-left: 4px;
 }
+/* Home link to '/' (docs/009 (b)) sits at the left edge — present on every page. */
+.topbar a.home {
+  margin-right: auto;
+  margin-left: 0;
+  font-weight: bold;
+  text-decoration: none;
+}

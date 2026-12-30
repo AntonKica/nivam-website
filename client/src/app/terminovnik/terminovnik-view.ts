@@ -99,10 +99,3 @@ export function cellLabel(c: TerminovnikCell): string {
 export function cellTitle(c: TerminovnikCell): string {
   return `Prijaté: ${c.received_on || '-'}\nDistribuované: ${c.distributed_on || '-'}`;
 }
-
-/** "27" -> "2026/2027" — replaces the hardcoded year in legacy terminovnik.html. */
-export function schoolYearLabel(yy: string): string {
-  const y = Number(yy);
-  const prev = String((y - 1 + 100) % 100).padStart(2, '0');
-  return `20${prev}/20${yy.padStart(2, '0')}`;
-}

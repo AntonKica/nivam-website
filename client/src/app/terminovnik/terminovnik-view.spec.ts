@@ -1,13 +1,12 @@
 // Characterization tests for terminovnik-view.ts — ports of the legacy
 // 'terminovnik' Alpine component behavior (legacy/src/main.js).
 import { describe, it, expect } from 'vitest';
-import type { Pos } from '../core/pure';
+import { schoolYearLabel, type Pos } from '../core/pure';
 import type { TerminovnikCell, TerminovnikResponse } from '../core/api.models';
 import {
   cellLabel,
   cellTitle,
   flattenTerminovnik,
-  schoolYearLabel,
   sortRounds,
   type TermRow,
 } from './terminovnik-view';

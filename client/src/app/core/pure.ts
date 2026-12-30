@@ -292,6 +292,13 @@ export function yyOf(d?: Date): string {
   return String(ending % 100).padStart(2, '0');
 }
 
+/** "27" -> "2026/2027" — replaces the hardcoded year in legacy terminovnik.html (docs/009 home page reuses it). */
+export function schoolYearLabel(yy: string): string {
+  const y = Number(yy);
+  const prev = String((y - 1 + 100) % 100).padStart(2, '0');
+  return `20${prev}/20${yy.padStart(2, '0')}`;
+}
+
 // "5.3.2026" -> "2026-03-05" (for <input type="date">)
 export function toIso(s: string): string {
   if (!s) return '';

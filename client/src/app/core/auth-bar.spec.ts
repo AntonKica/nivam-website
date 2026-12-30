@@ -24,6 +24,9 @@ describe('auth-bar template (docs/009)', () => {
     expect(template).toContain('isAdmin(m.roles)');
     expect(template).toContain('/admin/user-management');
   });
+  it('always shows the home link to / (docs/009 (b))', () => {
+    expect(template).toContain('routerLink="/"');
+  });
 });
 
 describe('auth-bar session refresh (docs/009 bugfix)', () => {
