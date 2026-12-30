@@ -14,14 +14,16 @@ import {
   breadcrumb,
   buildFilenameRx,
   nameFromAttrs,
+  posInfoItems,
+  schoolYearLabel,
   submittedGroups,
   validateEntry,
   yyOf,
+  type PosInfoItem,
   type ValidateResult,
 } from '../core/pure';
 
 import {
-  ctxInfoText,
   entryGroups,
   stageFiles,
   toSubmitEntries,
@@ -50,6 +52,9 @@ export class DocumentsRound {
   protected readonly yy = yyOf();
 
   protected readonly posInfo = signal<PosRow | null>(null);
+  /** Pos info block under h2 (docs/009). */
+  protected readonly posName = signal('');
+  protected readonly posMeta = signal<PosInfoItem[]>([]);
   protected readonly partCodes = signal<CodeNameRow[]>([]);
   protected readonly typeCodes = signal<CodeNameRow[]>([]);
   protected readonly categoryDocs = signal<PosCategoryRow[]>([]);
@@ -60,9 +65,6 @@ export class DocumentsRound {
   private filenameRx: RegExp | null = null;
   private uidSeq = 0;
 
-  protected readonly ctxInfo = computed(() =>
-    ctxInfoText(this.pos, this.posInfo(), this.round, this.yy),
-  );
   protected readonly submittedGroups = computed(() =>
     submittedGroups(this.submitted()).map((g) => ({ ...g, rows: g.rows as CategorizedRow[] })),
   );
@@ -84,10 +86,21 @@ export class DocumentsRound {
       firstValueFrom(this.api.enumDocumentTypes()),
       firstValueFrom(this.api.enumPosCategories()),
     ]);
-    this.posInfo.set(poses.find((p) => p.code === this.pos) ?? null);
+    const posRow = poses.find((p) => p.code === this.pos);
+    this.posInfo.set(posRow ?? null);
+    const roundRow = rounds.find((r) => r.code === this.round);
+    this.posName.set(posRow?.name ?? this.pos);
+    const cats = allCats.filter((c) => c.pos_code === this.pos);
+    this.posMeta.set(
+      posInfoItems({
+        volume: posRow?.volume ?? null,
+        round: roundRow?.name ?? this.round,
+        year: schoolYearLabel(this.yy),
+        category: cats.length > 0 ? cats.map((c) => c.category_code).join(', ') : null,
+      }),
+    );
     this.partCodes.set(parts);
     this.typeCodes.set(types);
-    const cats = allCats.filter((c) => c.pos_code === this.pos);
     this.categoryDocs.set(cats);
     this.filenameRx = buildFilenameRx(poses, rounds, parts, types, cats);
     await this.fetchSubmitted(cats);

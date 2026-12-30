@@ -2,7 +2,8 @@
 // 'podklady' / 'podklady_round' Alpine components (legacy/src/main.js).
 import { describe, it, expect } from 'vitest';
 import type { PosRow, RoundInfoListRow, RoundRow } from '../core/api.models';
-import { orDash, podkladyHeading, posInfoItems, rowsForRound, termText } from './podklady-view';
+import { posInfoItems } from '../core/pure';
+import { orDash, podkladyHeading, rowsForRound, termText } from './podklady-view';
 
 const pos: PosRow = {
   code: 'mo',

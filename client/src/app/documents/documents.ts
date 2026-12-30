@@ -19,18 +19,15 @@ import {
   breadcrumb,
   buildFilenameRx,
   nameFromAttrs,
+  posInfoItems,
+  schoolYearLabel,
   toIso,
   validateEntry,
   yyOf,
+  type PosInfoItem,
   type ValidateResult,
 } from '../core/pure';
-import {
-  ctxInfoText,
-  stageFiles,
-  toSubmitEntries,
-  withoutSubmitted,
-  type StagedEntry,
-} from './documents-view';
+import { stageFiles, toSubmitEntries, withoutSubmitted, type StagedEntry } from './documents-view';
 
 @Component({
   selector: 'app-documents',
@@ -51,6 +48,9 @@ export class Documents {
   protected readonly yy = yyOf();
 
   protected readonly posInfo = signal<PosRow | null>(null);
+  /** Pos info block under h2 (docs/009). */
+  protected readonly posName = signal('');
+  protected readonly posMeta = signal<PosInfoItem[]>([]);
   protected readonly partCodes = signal<CodeNameRow[]>([]);
   protected readonly typeCodes = signal<CodeNameRow[]>([]);
   protected readonly categoryDocs = signal<PosCategoryRow[]>([]);
@@ -65,9 +65,6 @@ export class Documents {
   private filenameRx: RegExp | null = null;
   private uidSeq = 0;
 
-  protected readonly ctxInfo = computed(() =>
-    ctxInfoText(this.pos, this.posInfo(), this.round, this.yy, this.category),
-  );
   protected readonly canSubmit = computed(() => {
     const es = this.entries();
     return es.length > 0 && !es.some((e) => this.validate(e).errors.length > 0);
@@ -95,7 +92,18 @@ export class Documents {
         this.api.roundInfoGet(this.pos, this.round, this.category).pipe(catchError(() => of(null))),
       ),
     ]);
-    this.posInfo.set(poses.find((p) => p.code === this.pos) ?? null);
+    const posRow = poses.find((p) => p.code === this.pos);
+    this.posInfo.set(posRow ?? null);
+    const roundRow = rounds.find((r) => r.code === this.round);
+    this.posName.set(posRow?.name ?? this.pos);
+    this.posMeta.set(
+      posInfoItems({
+        volume: posRow?.volume ?? null,
+        round: roundRow?.name ?? this.round,
+        year: schoolYearLabel(this.yy),
+        category: this.category,
+      }),
+    );
     this.partCodes.set(parts);
     this.typeCodes.set(types);
     const cats = allCats.filter((c) => c.pos_code === this.pos);

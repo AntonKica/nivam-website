@@ -8,8 +8,8 @@ import { firstValueFrom, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { ApiService, apiErrorMessage } from '../core/api.service';
 import type { PodkladyResponse, PosRow, RoundInfo } from '../core/api.models';
-import { breadcrumb, schoolYearLabel, yyOf } from '../core/pure';
-import { orDash, posInfoItems, type PosInfoItem } from './podklady-view';
+import { breadcrumb, posInfoItems, schoolYearLabel, yyOf, type PosInfoItem } from '../core/pure';
+import { orDash } from './podklady-view';
 
 @Component({
   selector: 'app-podklady',

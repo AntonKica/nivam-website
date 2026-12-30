@@ -8,7 +8,14 @@
     }
   }
 </p>
-<p>{{ ctxInfo() }}</p>
+<h2>{{ posName() }}</h2>
+<ul>
+  @for (item of posMeta(); track item.key) {
+    <li>
+      <b>{{ item.key }}</b>: {{ item.value }}
+    </li>
+  }
+</ul>
 <p>
   <a [routerLink]="['/podklady', pos, round, category]">← späť na podklady</a>
 </p>

@@ -6,15 +6,8 @@ import { Title } from '@angular/platform-browser';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, apiErrorMessage } from '../core/api.service';
 import type { RoundInfoListRow } from '../core/api.models';
-import { breadcrumb, schoolYearLabel, yyOf } from '../core/pure';
-import {
-  orDash,
-  podkladyHeading,
-  posInfoItems,
-  rowsForRound,
-  termText,
-  type PosInfoItem,
-} from './podklady-view';
+import { breadcrumb, posInfoItems, schoolYearLabel, yyOf, type PosInfoItem } from '../core/pure';
+import { orDash, podkladyHeading, rowsForRound, termText } from './podklady-view';
 
 @Component({
   selector: 'app-podklady-round',
