@@ -440,6 +440,123 @@ export function validatePassword(password: string): string | null {
   return null;
 }
 
+// --- pii_contact (docs/010): wire shape of api/src/users.rs::ContactInfo ---
+
+export type ContactField =
+  'title_before' | 'first_name' | 'middle_name' | 'last_name' | 'title_after' | 'email' | 'phone';
+
+export const CONTACT_FIELDS: ContactField[] = [
+  'title_before',
+  'first_name',
+  'middle_name',
+  'last_name',
+  'title_after',
+  'email',
+  'phone',
+];
+
+/** Slovak labels for the contact fields (forms, profile page). */
+export const CONTACT_FIELD_LABEL: Record<ContactField, string> = {
+  title_before: 'Titul pred menom',
+  first_name: 'Meno',
+  middle_name: 'Druhé meno',
+  last_name: 'Priezvisko',
+  title_after: 'Titul za menom',
+  email: 'E-mail',
+  phone: 'Telefón',
+};
+
+/** Wire shape of one pii_contact row (migration 0006); null = NULL. */
+export interface ContactInfo {
+  title_before: string | null;
+  first_name: string | null;
+  middle_name: string | null;
+  last_name: string | null;
+  title_after: string | null;
+  email: string | null;
+  phone: string | null;
+}
+
+const EMAIL_RX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CONTACT_MAX: Record<ContactField, number> = {
+  title_before: 32,
+  first_name: 64,
+  middle_name: 64,
+  last_name: 64,
+  title_after: 32,
+  email: 254,
+  phone: 32,
+};
+
+/** null = valid; otherwise a Slovak error message. Mirrors api/src/users.rs::is_valid_email. */
+export function validateEmail(email: string): string | null {
+  if (email.length > CONTACT_MAX.email || !EMAIL_RX.test(email)) return 'Neplatný e-mail.';
+  return null;
+}
+
+/**
+ * Validate a contact (mirrors api/src/users.rs::validate_contact — the API is authoritative,
+ * this is the advisory client-side check). Returns the first invalid field + Slovak message.
+ */
+export function validateContact(c: ContactInfo): { field: ContactField; message: string } | null {
+  for (const f of CONTACT_FIELDS) {
+    const v = c[f];
+    if (v === null) continue;
+    if (v.length > CONTACT_MAX[f]) {
+      return {
+        field: f,
+        message: `${CONTACT_FIELD_LABEL[f]} je príliš dlhý (max ${CONTACT_MAX[f]} znakov).`,
+      };
+    }
+    if (f === 'email') {
+      const e = validateEmail(v);
+      if (e) return { field: f, message: e };
+    }
+  }
+  return null;
+}
+
+/** Form strings → ContactInfo: trim, empty → null (mirrors users.rs::normalize_contact). */
+export function stringsToContact(s: Partial<Record<ContactField, string | null>>): ContactInfo {
+  const out = {} as ContactInfo;
+  for (const f of CONTACT_FIELDS) {
+    const v = (s[f] ?? '').trim();
+    out[f] = v === '' ? null : v;
+  }
+  return out;
+}
+
+/** ContactInfo → form strings (null → ''). Inverse of stringsToContact. */
+export function contactToStrings(c: ContactInfo | null): Record<ContactField, string> {
+  const out = {} as Record<ContactField, string>;
+  for (const f of CONTACT_FIELDS) out[f] = c?.[f] ?? '';
+  return out;
+}
+
+/** An all-empty contact is treated as "no contact" (the API deletes the row). */
+export function contactIsEmpty(c: ContactInfo): boolean {
+  return CONTACT_FIELDS.every((f) => c[f] === null);
+}
+
+export function emptyContact(): ContactInfo {
+  return stringsToContact({});
+}
+
+/** "Mgr. Fero Hrach PhD." — non-empty name parts joined. */
+export function contactName(c: ContactInfo): string {
+  return [c.title_before, c.first_name, c.middle_name, c.last_name, c.title_after]
+    .filter((p) => p !== null && p !== '')
+    .join(' ');
+}
+
+/** One-line contact summary for the admin users table: `Meno Priezvisko <email>`, else `—`. */
+export function contactSummary(c: ContactInfo | null): string {
+  if (!c) return '—';
+  const name = contactName(c);
+  if (name && c.email) return `${name} <${c.email}>`;
+  return name || c.email || c.phone || '—';
+}
+
 /** Whether the role list contains the global administrator role (admin route guard). */
 export function isAdmin(roles: { role: string }[]): boolean {
   return roles.some((r) => r.role === 'administrator');
@@ -601,13 +718,19 @@ export function parseCsvRows(text: string): string[][] | null {
 /**
  * Parse a csv whose header must CONTAIN the required columns (`required`, matched by
  * trimmed name, first occurrence wins — any order). Extra columns are ignored. Returned
- * rows are extracted to the required columns in `required` order.
+ * rows are extracted to the required columns in `required` order, then the `optional`
+ * columns (absent header column or short row → ''); a row too short for the REQUIRED
+ * columns is a per-row error.
  * - fileError: a required column missing from the header, unparsable text, or empty file;
  *   rows then empty.
  * - errors: per-row errors only for rows too short to contain every required column (other
  *   validation happens in the typed parse helpers below).
  */
-export function parseCsv(text: string, required: string[]): CsvParseResult {
+export function parseCsv(
+  text: string,
+  required: string[],
+  optional: string[] = [],
+): CsvParseResult {
   const rows = parseCsvRows(text);
   if (rows === null) {
     return { rows: [], fileError: 'Neplatný CSV: neukončené úvodzovky', errors: [] };
@@ -623,6 +746,8 @@ export function parseCsv(text: string, required: string[]): CsvParseResult {
     if (idx === -1) missing.push(col);
     else colIdx.push(idx);
   });
+  // optional columns (docs/010 user csv contact columns): absent header → '' for every row
+  const optIdx: number[] = optional.map((col) => header.indexOf(col));
   if (missing.length > 0) {
     return {
       rows: [],
@@ -642,7 +767,11 @@ export function parseCsv(text: string, required: string[]): CsvParseResult {
         message: `príliš málo stĺpcov (${r.length}, potrebných aspoň ${maxIdx + 1})`,
       });
     } else {
-      out.push(colIdx.map((i) => r[i]));
+      // required columns in `required` order, then optional columns (absent/short → '')
+      out.push([
+        ...colIdx.map((i) => r[i]),
+        ...optIdx.map((i) => (i === -1 || i >= r.length ? '' : r[i])),
+      ]);
     }
   });
   return { rows: out, fileError: null, errors };

@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { Account } from './account/account';
+import { AccountUser } from './account-user/account-user';
 import { Activate } from './activate/activate';
 import { Home } from './home/home';
 import { RoleMapping } from './admin/role-mapping/role-mapping';
@@ -35,4 +36,6 @@ export const routes: Routes = [
   { path: 'login', component: Login },
   { path: 'logout', component: Logout },
   { path: 'account', component: Account, canActivate: [authGuard] },
+  // docs/010: read-only profile; server allows admin or the owner (GET /api/users/{id})
+  { path: 'account/:id', component: AccountUser, canActivate: [authGuard] },
 ];

@@ -29,17 +29,21 @@
         <th>Stav</th>
         <th>Vytvoril</th>
         <th>Role</th>
+        <th>Kontakt</th>
         <th>Akcie</th>
       </tr>
     </thead>
     <tbody>
       @for (u of users(); track u.id) {
         <tr>
-          <td>{{ u.username }}</td>
+          <td>
+            <a [routerLink]="['/account', u.id]">{{ u.username }}</a>
+          </td>
           <td>{{ typeLabel(u.type) }}</td>
           <td>{{ stateLabel(u.state) }}</td>
           <td>{{ u.created_by ?? '—' }}</td>
           <td>{{ roleSummary(u.roles) }}</td>
+          <td>{{ contactSummary(u.contact) }}</td>
           <td>
             @for (a of userActions(u.state); track a) {
               <button (click)="runAction(u, a)">{{ actionLabel(a) }}</button>
@@ -78,23 +82,40 @@
 
   <form (ngSubmit)="submit()">
     <table>
+      <thead>
+        <tr>
+          <th>Prihlasovacie meno</th>
+          @for (f of contactFields; track f) {
+            <th>{{ contactFieldLabel[f] }}</th>
+          }
+          <th></th>
+        </tr>
+      </thead>
       <tbody>
         @for (r of rows; track $index) {
           <tr>
             <td>
               <input
-                [(ngModel)]="rows[$index]"
+                [(ngModel)]="rows[$index].username"
                 name="row-{{ $index }}"
                 placeholder="Prihlasovacie meno"
                 [disabled]="busy()"
               />
             </td>
+            @for (f of contactFields; track f) {
+              <td>
+                <input
+                  [(ngModel)]="rows[$index].contact![f]"
+                  [name]="'row-' + $index + '-' + f"
+                  [placeholder]="contactFieldLabel[f]"
+                  [disabled]="busy()"
+                />
+              </td>
+            }
             <td>
               @if (rowError($index)) {
                 <span class="error">{{ rowError($index) }}</span>
               }
-            </td>
-            <td>
               <button
                 type="button"
                 (click)="removeRow($index)"

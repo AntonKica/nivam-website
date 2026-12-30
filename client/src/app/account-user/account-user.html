@@ -1,0 +1,36 @@
+<h1>Používateľ</h1>
+@if (loading()) {
+  <p>Načítava sa…</p>
+}
+@if (error()) {
+  <p class="error">{{ error() }}</p>
+}
+@if (user(); as u) {
+  <dl>
+    <dt>Prihlasovacie meno</dt>
+    <dd>{{ u.username }}</dd>
+    <dt>Typ</dt>
+    <dd>{{ typeLabel(u.type) }}</dd>
+    <dt>Stav</dt>
+    <dd>{{ stateLabel(u.state) }}</dd>
+    <dt>Vytvoril</dt>
+    <dd>{{ u.created_by ?? '—' }}</dd>
+    <dt>Role</dt>
+    <dd>{{ roleText(u.roles) || '—' }}</dd>
+  </dl>
+  <h2>Kontaktné údaje</h2>
+  @if (u.contact) {
+    <dl>
+      @for (f of contactFields; track f) {
+        <dt>{{ contactFieldLabel[f] }}</dt>
+        <dd>{{ u.contact[f] ?? '—' }}</dd>
+      }
+    </dl>
+  } @else {
+    <p>Žiadne kontaktné údaje.</p>
+  }
+  @if (isSelf()) {
+    <p><a routerLink="/account">Upraviť svoje údaje</a></p>
+  }
+}
+<p><button type="button" (click)="back()">← späť</button></p>

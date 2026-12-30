@@ -29,9 +29,10 @@ describe('auth-bar template (docs/009)', () => {
   });
 });
 
-describe('auth-bar session refresh (docs/009 bugfix)', () => {
-  it('reloads /api/me on every navigation end (login/logout do not recreate the root bar)', () => {
+describe('auth-bar session refresh (docs/009 bugfix, docs/010 MeStore)', () => {
+  it('reloads /api/me on every navigation end via the shared MeStore (login/logout do not recreate the root bar)', () => {
     expect(source).toContain('NavigationEnd');
-    expect(source).toContain('this.load()');
+    expect(source).toContain('meStore.reload()');
+    expect(source).toContain('MeStore');
   });
 });

@@ -13,14 +13,21 @@ import { RouterLink } from '@angular/router';
 import { Title } from '@angular/platform-browser';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, apiErrorMessage, apiRowErrors } from '../../core/api.service';
-import type { UserAction, UserRow } from '../../core/api.models';
+import type { CreateUserRequest, UserAction, UserRow } from '../../core/api.models';
 import { downloadTextFile } from '../../core/download';
-import { type CsvRowError } from '../../core/pure';
+import {
+  CONTACT_FIELDS,
+  CONTACT_FIELD_LABEL,
+  contactSummary,
+  emptyContact,
+  type CsvRowError,
+} from '../../core/pure';
 import {
   USER_CSV_TEMPLATE,
   actionLabel,
   parseUserCsv,
   roleSummary,
+  rowsToCreateRequests,
   stateLabel,
   typeLabel,
   userActions,
@@ -43,8 +50,11 @@ export class UserManagement {
   protected readonly tokens = signal<{ username: string; token: string }[]>([]);
   protected readonly busy = signal(false);
 
-  /** The single create form: an editable list of username rows (plain property for ngModel). */
-  protected rows: string[] = [''];
+  /**
+   * The single create form: an editable list of rows (plain property for ngModel) —
+   * username plus the optional contact fields (docs/010, filled by the CSV import).
+   */
+  protected rows: CreateUserRequest[] = [{ username: '', contact: emptyContact() }];
   /** Per-row errors of the create form (row = 1-based list index, same as server 422 rows). */
   protected readonly rowErrors = signal<CsvRowError[]>([]);
   protected readonly formError = signal('');
@@ -59,6 +69,9 @@ export class UserManagement {
   protected readonly stateLabel = stateLabel;
   protected readonly roleSummary = roleSummary;
   protected readonly typeLabel = typeLabel;
+  protected readonly contactSummary = contactSummary;
+  protected readonly contactFields = CONTACT_FIELDS;
+  protected readonly contactFieldLabel = CONTACT_FIELD_LABEL;
 
   constructor() {
     this.title.setTitle('Správa používateľov');
@@ -76,7 +89,7 @@ export class UserManagement {
   }
 
   protected addRow(): void {
-    this.rows = [...this.rows, ''];
+    this.rows = [...this.rows, { username: '', contact: emptyContact() }];
   }
 
   protected removeRow(index: number): void {
@@ -106,11 +119,9 @@ export class UserManagement {
     this.rowErrors.set([]);
     this.busy.set(true);
     try {
-      const created = await firstValueFrom(
-        this.api.createUsers(this.rows.map((u) => ({ username: u.trim() }))),
-      );
+      const created = await firstValueFrom(this.api.createUsers(rowsToCreateRequests(this.rows)));
       this.tokens.set(created.map((c) => ({ username: c.username, token: c.activation_token })));
-      this.rows = [''];
+      this.rows = [{ username: '', contact: emptyContact() }];
       this.csvName.set('');
       await this.load();
     } catch (e) {
@@ -138,7 +149,10 @@ export class UserManagement {
     this.csvFileError.set(res.fileError ? `${file.name}: ${res.fileError}` : '');
     this.csvErrors.set(res.errors);
     if (ok) {
-      this.rows = res.users.map((u) => u.username);
+      this.rows = res.users.map((u) => ({
+        username: u.username,
+        contact: u.contact ?? emptyContact(),
+      }));
       this.rowErrors.set([]);
       this.formError.set('');
     }

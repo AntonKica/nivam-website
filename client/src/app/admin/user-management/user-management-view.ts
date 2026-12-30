@@ -13,7 +13,15 @@ import type {
   UserState,
   UserType,
 } from '../../core/api.models';
-import { parseCsv, validateUsername, type CsvRowError } from '../../core/pure';
+import {
+  CONTACT_FIELDS,
+  contactIsEmpty,
+  parseCsv,
+  stringsToContact,
+  validateContact,
+  validateUsername,
+  type CsvRowError,
+} from '../../core/pure';
 
 /** Actions offered per user state (mirrors the API transition rules, api/src/users.rs). */
 export function userActions(state: UserState): UserAction[] {
@@ -283,8 +291,12 @@ export function nextAppendableUser(draft: RoleMappingRequest, users: UserRow[]):
 // --- csv import (docs/008-csv-import): dialect comma / RFC 4180 / UTF-8 (BOM stripped) ---
 
 export const USER_CSV_HEADER = ['username'];
+/** Optional contact columns of the user csv (docs/010); an absent header column imports as empty. */
+export const USER_CSV_CONTACT_COLUMNS = [...CONTACT_FIELDS];
 export const ROLE_MAPPING_CSV_HEADER = ['username', 'pos_code', 'category_list', 'is_chairman'];
-export const USER_CSV_TEMPLATE = 'username\nexample_user\n';
+export const USER_CSV_TEMPLATE =
+  'username,title_before,first_name,middle_name,last_name,title_after,email,phone\n' +
+  'example_user,,,Example,,,User,,example@example.com,+421900000000\n';
 export const ROLE_MAPPING_CSV_TEMPLATE =
   'username,pos_code,category_list,is_chairman\nexample_user,mo,"A B",false\nexample_chairman,mo,,true\n';
 
@@ -295,11 +307,13 @@ export interface UserCsvResult {
 }
 
 /**
- * Parse the user csv (header `username`): per-row username validation and in-file duplicates.
- * `users` is filled even when there are row errors — the whole file is rejected on any error.
+ * Parse the user csv (required header `username`, optional contact columns — docs/010):
+ * per-row username validation, in-file duplicates and contact validation. `users` is
+ * filled even when there are row errors — the whole file is rejected on any error.
+ * Parsed rows carry a `contact` only when at least one contact field is non-empty.
  */
 export function parseUserCsv(text: string): UserCsvResult {
-  const parsed = parseCsv(text, USER_CSV_HEADER);
+  const parsed = parseCsv(text, USER_CSV_HEADER, USER_CSV_CONTACT_COLUMNS);
   const errors: CsvRowError[] = [...parsed.errors];
   const users: CreateUserRequest[] = [];
   const seen = new Map<string, number>();
@@ -321,24 +335,45 @@ export function parseUserCsv(text: string): UserCsvResult {
         });
         return;
       }
+      // docs/010: the optional contact columns follow `username` in the parsed row
+      const contact = stringsToContact(
+        Object.fromEntries(USER_CSV_CONTACT_COLUMNS.map((f, i) => [f, r[1 + i]])),
+      );
+      const cErr = validateContact(contact);
+      if (cErr) {
+        errors.push({ row, field: `contact.${cErr.field}`, message: cErr.message });
+        return;
+      }
       seen.set(username, row);
-      users.push({ username });
+      users.push(contactIsEmpty(contact) ? { username } : { username, contact });
     });
   }
   return { users, fileError: parsed.fileError, errors };
 }
 
 /**
+ * Form rows → POST /api/users body (docs/010): trimmed usernames; an all-empty contact is
+ * sent as no `contact` field at all (the API would not create a pii_contact row anyway).
+ */
+export function rowsToCreateRequests(rows: CreateUserRequest[]): CreateUserRequest[] {
+  return rows.map((r) => {
+    const username = r.username.trim();
+    const contact = r.contact ? stringsToContact(r.contact) : null;
+    return contact && !contactIsEmpty(contact) ? { username, contact } : { username };
+  });
+}
+
+/**
  * Validate the editable user-creation rows of the single form on /admin/user-management
  * (row = 1-based list index — the same numbering the server uses in 422 `errors`):
- * username rules + duplicates within the list.
+ * username rules + duplicates within the list + contact validation (docs/010).
  */
-export function validateUserRows(rows: string[]): CsvRowError[] {
+export function validateUserRows(rows: CreateUserRequest[]): CsvRowError[] {
   const errors: CsvRowError[] = [];
   const seen = new Map<string, number>();
-  rows.forEach((raw, idx) => {
+  rows.forEach((item, idx) => {
     const row = idx + 1;
-    const username = raw.trim();
+    const username = item.username.trim();
     const invalid = validateUsername(username);
     if (invalid) {
       errors.push({ row, field: 'username', message: invalid });
@@ -354,6 +389,10 @@ export function validateUserRows(rows: string[]): CsvRowError[] {
       return;
     }
     seen.set(username, row);
+    if (item.contact) {
+      const cErr = validateContact(stringsToContact(item.contact));
+      if (cErr) errors.push({ row, field: `contact.${cErr.field}`, message: cErr.message });
+    }
   });
   return errors;
 }

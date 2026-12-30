@@ -4,6 +4,30 @@
     Prihlásený ako: <b>{{ m.username }}</b>
   </p>
 }
+<h2>Prihlásenie a kontaktné údaje</h2>
+<form (ngSubmit)="saveProfile()">
+  <p>
+    <label
+      >Prihlasovacie meno
+      <input [(ngModel)]="username" name="username" required [disabled]="profileBusy()" />
+    </label>
+  </p>
+  @for (f of contactFields; track f) {
+    <p>
+      <label
+        >{{ contactFieldLabel[f] }}
+        <input [(ngModel)]="contactForm[f]" [name]="'contact-' + f" [disabled]="profileBusy()" />
+      </label>
+    </p>
+  }
+  <button type="submit" [disabled]="profileBusy()">Uložiť zmeny</button>
+  @if (profileError()) {
+    <span class="error">{{ profileError() }}</span>
+  }
+  @if (profileSaved()) {
+    <span class="hint">Zmeny uložené.</span>
+  }
+</form>
 <h2>Zmena hesla</h2>
 <p><i>Po úspešnej zmene hesla budete odhlásení.</i></p>
 <form (ngSubmit)="submit()">

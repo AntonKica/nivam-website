@@ -5,7 +5,9 @@
 // Date formats differ per endpoint: round-info/terminovnik cells carry "D.M.YYYY"
 // strings (api/src/util.rs::fmt_date), timeline carries ISO "YYYY-MM-DD", and
 // updated_on carries a formatted timestamp (fmt_ts).
-import type { CategoryDoc, Pos, TimelineEntry as PureTimelineEntry } from './pure';
+import type { CategoryDoc, ContactInfo, Pos, TimelineEntry as PureTimelineEntry } from './pure';
+
+export type { ContactInfo } from './pure';
 
 export interface HealthResponse {
   status: string;
@@ -20,11 +22,20 @@ export interface LoginResponse {
   username: string;
 }
 export interface MeResponse {
+  id: number;
   username: string;
   /** Creation context of the user (`admin` / `competition_official`; migration 0005). */
   type: UserType;
   /** Role assignments of the logged-in user; the admin route guard checks `administrator`. */
   roles: RoleAssignment[];
+  /** Contact data (pii_contact, migration 0006, docs/010); null when the user has none. */
+  contact: ContactInfo | null;
+}
+
+/** Body of PUT /api/me (docs/010): new username + contact; `contact: null` deletes the row. */
+export interface UpdateMeRequest {
+  username: string;
+  contact?: ContactInfo | null;
 }
 
 /** Hardcoded role enum (ADR-004), serde snake_case on the wire. */
@@ -65,11 +76,18 @@ export interface UserRow {
   type: UserType;
   created_by: string | null;
   roles: RoleAssignmentRow[];
+  /** Contact data (pii_contact, docs/010); read-only here — users edit it via PUT /api/me. */
+  contact: ContactInfo | null;
 }
 
-/** One item of the POST /api/users LIST body (docs/008): username only; deny_unknown_fields server-side. */
+/**
+ * One item of the POST /api/users LIST body (docs/008, extended by docs/010 with the
+ * optional `contact`): deny_unknown_fields server-side.
+ */
 export interface CreateUserRequest {
   username: string;
+  /** Optional contact, written to pii_contact in the same tx. */
+  contact?: ContactInfo | null;
 }
 
 /** 201 element of POST /api/users: the created user plus its fresh activation token. */

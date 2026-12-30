@@ -1,9 +1,12 @@
 // Tests for user-management-view.ts (docs/007-user-mgmt, docs/008-csv-import).
 import { describe, it, expect } from 'vitest';
 import type { RoleMappingRequest, UserRow } from '../../core/api.models';
+import { emptyContact } from '../../core/pure';
 import {
   ROLE_MAPPING_CSV_HEADER,
+  USER_CSV_CONTACT_COLUMNS,
   USER_CSV_HEADER,
+  USER_CSV_TEMPLATE,
   appendLeader,
   assignableUsers,
   categoriesOfPos,
@@ -19,6 +22,7 @@ import {
   removeLeaderAt,
   roleMappingFromUsers,
   roleSummary,
+  rowsToCreateRequests,
   stateLabel,
   typeLabel,
   userActions,
@@ -38,6 +42,7 @@ const user = (over: Partial<UserRow>): UserRow => ({
   type: 'competition_official',
   created_by: 'admin',
   roles: [],
+  contact: null,
   ...over,
 });
 
@@ -241,9 +246,21 @@ describe('categoriesOfPos', () => {
   });
 });
 
-describe('csv headers (docs/008)', () => {
+describe('csv headers (docs/008, docs/010)', () => {
   it('match the documented templates', () => {
     expect(USER_CSV_HEADER).toEqual(['username']);
+    expect(USER_CSV_CONTACT_COLUMNS).toEqual([
+      'title_before',
+      'first_name',
+      'middle_name',
+      'last_name',
+      'title_after',
+      'email',
+      'phone',
+    ]);
+    expect(USER_CSV_TEMPLATE).toContain(
+      'username,title_before,first_name,middle_name,last_name,title_after,email,phone',
+    );
     expect(ROLE_MAPPING_CSV_HEADER).toEqual([
       'username',
       'pos_code',
@@ -283,6 +300,36 @@ describe('parseUserCsv', () => {
     const r = parseUserCsv('username\nalice,extra\n');
     expect(r.errors).toEqual([]);
     expect(r.users).toEqual([{ username: 'alice' }]);
+  });
+  it('maps the optional contact columns (docs/010) in any header order', () => {
+    const header = ['email', 'username', 'last_name', 'first_name'].join(',');
+    const r = parseUserCsv(`${header}\nanna@example.com,anna,Kovac,Anna\n`);
+    expect(r.fileError).toBeNull();
+    expect(r.errors).toEqual([]);
+    expect(r.users).toEqual([
+      {
+        username: 'anna',
+        contact: {
+          title_before: null,
+          first_name: 'Anna',
+          middle_name: null,
+          last_name: 'Kovac',
+          title_after: null,
+          email: 'anna@example.com',
+          phone: null,
+        },
+      },
+    ]);
+  });
+  it('omits the contact when all contact columns are empty (docs/010)', () => {
+    const r = parseUserCsv('username,first_name,email\nalice,,\n');
+    expect(r.errors).toEqual([]);
+    expect(r.users).toEqual([{ username: 'alice' }]);
+  });
+  it('reports an invalid contact field per row with field contact.* (docs/010)', () => {
+    const r = parseUserCsv('username,email\nalice,zle\n');
+    expect(r.users).toEqual([]);
+    expect(r.errors).toEqual([{ row: 2, field: 'contact.email', message: 'Neplatný e-mail.' }]);
   });
 });
 
@@ -392,16 +439,42 @@ describe('parseRoleMappingCsv', () => {
 
 describe('validateUserRows (single create form, row = 1-based list index)', () => {
   it('accepts valid distinct usernames', () => {
-    expect(validateUserRows(['alice', 'bob_1'])).toEqual([]);
+    expect(validateUserRows([{ username: 'alice' }, { username: 'bob_1' }])).toEqual([]);
   });
   it('trims whitespace before validating', () => {
-    expect(validateUserRows(['  alice  '])).toEqual([]);
+    expect(validateUserRows([{ username: '  alice  ' }])).toEqual([]);
   });
   it('reports invalid usernames and duplicates with 1-based rows', () => {
-    const errs = validateUserRows(['alice', 'BAD', 'alice']);
+    const errs = validateUserRows([
+      { username: 'alice' },
+      { username: 'BAD' },
+      { username: 'alice' },
+    ]);
     expect(errs.map((e) => e.row)).toEqual([2, 3]);
     expect(errs[0].field).toBe('username');
     expect(errs[1].message).toContain('duplicitné');
     expect(errs[1].message).toContain('riadku 1');
+  });
+  it('validates the optional contact of a row (docs/010)', () => {
+    const errs = validateUserRows([
+      { username: 'alice', contact: { ...emptyContact(), email: 'zle' } },
+    ]);
+    expect(errs).toEqual([{ row: 1, field: 'contact.email', message: 'Neplatný e-mail.' }]);
+  });
+});
+
+describe('rowsToCreateRequests (docs/010)', () => {
+  it('trims usernames and drops an all-empty contact', () => {
+    expect(
+      rowsToCreateRequests([
+        { username: '  alice  ', contact: { ...emptyContact(), first_name: '  ' } },
+        { username: 'bob', contact: { ...emptyContact(), email: 'bob@example.com' } },
+        { username: 'clovek' },
+      ]),
+    ).toEqual([
+      { username: 'alice' },
+      { username: 'bob', contact: { ...emptyContact(), email: 'bob@example.com' } },
+      { username: 'clovek' },
+    ]);
   });
 });

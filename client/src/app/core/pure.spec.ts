@@ -29,8 +29,16 @@ import {
   safeRedirect,
   breadcrumb,
   changePasswordFormError,
+  contactIsEmpty,
+  contactName,
+  contactSummary,
+  contactToStrings,
+  emptyContact,
   parseCsvRows,
   parseCsv,
+  stringsToContact,
+  validateContact,
+  validateEmail,
   type CategoryDoc,
   type Entry,
   type EnumCode,
@@ -648,5 +656,68 @@ describe('parseCsv', () => {
     expect(r.fileError).toBeNull();
     expect(r.rows).toEqual([['alice']]);
     expect(r.errors).toEqual([]);
+  });
+  it('extracts optional columns after the required ones; absent/short → empty (docs/010)', () => {
+    // optional column in any header position
+    const r = parseCsv('email,username\na@x.com,alice\n', ['username'], ['email']);
+    expect(r.fileError).toBeNull();
+    expect(r.errors).toEqual([]);
+    expect(r.rows).toEqual([['alice', 'a@x.com']]);
+    // a data row short for the OPTIONAL column pads with '' (the required one is present)
+    const r1 = parseCsv('username,email\nalice,a@x.com\nbob\n', ['username'], ['email']);
+    expect(r1.errors).toEqual([]);
+    expect(r1.rows).toEqual([
+      ['alice', 'a@x.com'],
+      ['bob', ''],
+    ]);
+    // an optional column missing from the header entirely
+    const r2 = parseCsv('username\nalice\n', ['username'], ['email']);
+    expect(r2.rows).toEqual([['alice', '']]);
+  });
+});
+
+describe('contact helpers (docs/010 pii_contact)', () => {
+  it('validateEmail mirrors the server rule', () => {
+    expect(validateEmail('a@b.co')).toBeNull();
+    expect(validateEmail('a b@c.co')).toBe('Neplatný e-mail.');
+    expect(validateEmail('a@b')).toBe('Neplatný e-mail.');
+    expect(validateEmail('@b.co')).toBe('Neplatný e-mail.');
+    expect(validateEmail('a@b.')).toBe('Neplatný e-mail.');
+    expect(validateEmail('x'.repeat(255) + '@b.co')).toBe('Neplatný e-mail.');
+  });
+  it('validateContact returns the first invalid field with a Slovak label message', () => {
+    expect(validateContact(emptyContact())).toBeNull();
+    expect(validateContact({ ...emptyContact(), email: 'zle' })).toEqual({
+      field: 'email',
+      message: 'Neplatný e-mail.',
+    });
+    expect(validateContact({ ...emptyContact(), first_name: 'x'.repeat(65) })?.field).toBe(
+      'first_name',
+    );
+    expect(validateContact({ ...emptyContact(), phone: '1'.repeat(33) })?.message).toContain(
+      'Telefón',
+    );
+  });
+  it('stringsToContact / contactToStrings are inverse, trimming and nulling empties', () => {
+    const c = stringsToContact({ first_name: '  Fero ', email: '', phone: null });
+    expect(c.first_name).toBe('Fero');
+    expect(c.email).toBeNull();
+    expect(c.phone).toBeNull();
+    expect(contactToStrings(c)).toEqual({ ...contactToStrings(null), first_name: 'Fero' });
+    expect(contactIsEmpty(emptyContact())).toBe(true);
+    expect(contactIsEmpty(c)).toBe(false);
+  });
+  it('contactName joins the non-empty name parts; contactSummary adds the email', () => {
+    const c = stringsToContact({
+      title_before: 'Mgr.',
+      first_name: 'Fero',
+      last_name: 'Hrach',
+      title_after: 'PhD.',
+      email: 'fero@example.com',
+    });
+    expect(contactName(c)).toBe('Mgr. Fero Hrach PhD.');
+    expect(contactSummary(c)).toBe('Mgr. Fero Hrach PhD. <fero@example.com>');
+    expect(contactSummary(null)).toBe('—');
+    expect(contactSummary(stringsToContact({ email: 'a@b.co' }))).toBe('a@b.co');
   });
 });

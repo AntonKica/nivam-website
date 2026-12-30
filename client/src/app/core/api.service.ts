@@ -30,6 +30,7 @@ import type {
   SubmitResponse,
   TerminovnikResponse,
   TimelineEntry,
+  UpdateMeRequest,
   UserAction,
   UserRow,
 } from './api.models';
@@ -61,6 +62,23 @@ export class ApiService {
 
   me(): Observable<MeResponse> {
     return this.http.get<MeResponse>('/api/me');
+  }
+
+  /**
+   * Update the logged-in user's own username + contact (docs/010, /account page):
+   * PUT /api/me → 200 with the updated MeResponse. Sessions stay valid on a username
+   * change (cookie = user id + password fingerprint).
+   */
+  updateMe(req: UpdateMeRequest): Observable<MeResponse> {
+    return this.http.put<MeResponse>('/api/me', req);
+  }
+
+  /**
+   * Read-only profile for /account/{id} (docs/010): server allows administrator or the
+   * user themself (403 otherwise, 404 for unknown/removed).
+   */
+  getUser(id: number): Observable<UserRow> {
+    return this.http.get<UserRow>(`/api/users/${id}`);
   }
 
   /** Change the logged-in user's password (docs/009): 204; all sessions invalidated server-side. */

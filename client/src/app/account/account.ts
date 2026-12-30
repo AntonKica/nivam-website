@@ -1,7 +1,12 @@
-// Account page (docs/009 (f)): /account, guarded by authGuard. Change password requires
-// the old password + a confirmation (server: POST /api/me/password). The form warns that a
-// successful change logs the user out (all sessions are invalidated server-side via the
-// cookie fingerprint); on 204 the client also clears the cookie and redirects to /login.
+// Account page (docs/009 (f), docs/010): /account, guarded by authGuard.
+// - "Prihlásenie a kontaktné údaje" (docs/010): edit own username + pii_contact via
+//   PUT /api/me; 200 returns the updated me, pushed into the shared MeStore so the global
+//   auth bar shows the new username immediately. A username change keeps the session
+//   (cookie = user id + password fingerprint); 409 = username taken by another user.
+// - "Zmena hesla" (docs/009): requires the old password + a confirmation
+//   (server: POST /api/me/password). The form warns that a successful change logs the
+//   user out (all sessions invalidated server-side via the cookie fingerprint); on 204
+//   the client also clears the cookie and redirects to /login.
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -10,7 +15,18 @@ import { Title } from '@angular/platform-browser';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, apiErrorMessage } from '../core/api.service';
 import type { MeResponse } from '../core/api.models';
-import { changePasswordFormError } from '../core/pure';
+import { MeStore } from '../core/me.store';
+import {
+  CONTACT_FIELDS,
+  CONTACT_FIELD_LABEL,
+  changePasswordFormError,
+  contactIsEmpty,
+  contactToStrings,
+  stringsToContact,
+  validateContact,
+  validateUsername,
+  type ContactField,
+} from '../core/pure';
 
 @Component({
   selector: 'app-account',
@@ -21,8 +37,20 @@ export class Account {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly title = inject(Title);
+  private readonly meStore = inject(MeStore);
 
-  protected readonly me = signal<MeResponse | null>(null);
+  protected readonly me = this.meStore.me;
+  protected readonly contactFields = CONTACT_FIELDS;
+  protected readonly contactFieldLabel = CONTACT_FIELD_LABEL;
+
+  // profile form (docs/010)
+  protected username = '';
+  protected contactForm: Record<ContactField, string> = contactToStrings(null);
+  protected readonly profileError = signal('');
+  protected readonly profileSaved = signal(false);
+  protected readonly profileBusy = signal(false);
+
+  // password form (docs/009)
   protected oldPassword = '';
   protected newPassword = '';
   protected confirm = '';
@@ -35,10 +63,45 @@ export class Account {
   }
 
   private async load(): Promise<void> {
+    await this.meStore.reload();
+    const m: MeResponse | null = this.me();
+    if (m) {
+      this.username = m.username;
+      this.contactForm = contactToStrings(m.contact);
+    }
+  }
+
+  /** Save username + contact via PUT /api/me (docs/010). */
+  protected async saveProfile(): Promise<void> {
+    const username = this.username.trim();
+    const uErr = validateUsername(username);
+    const contact = stringsToContact(this.contactForm);
+    const cErr = validateContact(contact);
+    if (uErr || cErr) {
+      this.profileError.set(uErr ?? cErr?.message ?? '');
+      return;
+    }
+    this.profileBusy.set(true);
+    this.profileError.set('');
+    this.profileSaved.set(false);
     try {
-      this.me.set(await firstValueFrom(this.api.me()));
-    } catch {
-      // authGuard already redirected; nothing to show
+      const updated = await firstValueFrom(
+        this.api.updateMe({
+          username,
+          contact: contactIsEmpty(contact) ? null : contact,
+        }),
+      );
+      this.meStore.me.set(updated); // auth bar shows the new username immediately
+      this.contactForm = contactToStrings(updated.contact);
+      this.profileSaved.set(true);
+    } catch (e) {
+      this.profileError.set(
+        e instanceof HttpErrorResponse && e.status === 409
+          ? 'Používateľské meno je už obsadené.'
+          : apiErrorMessage(e),
+      );
+    } finally {
+      this.profileBusy.set(false);
     }
   }
 
