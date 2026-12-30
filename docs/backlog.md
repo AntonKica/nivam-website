@@ -10,23 +10,10 @@ history + `docs/adr/` (ADR-001/002/003/004) + `docs/architecture.md`.
   Needs a committed `openapi.json` snapshot (dump step, e.g. a `#[test]` writing
   `ApiDoc::openapi()`) + regeneration rule, and an ADR — decided 2026-12-29 to stay
   hand-written for now (see `docs/007-user-mgmt/` discussion); revisit when the API grows.
-- **CSV import**: two viable options, to be refined per import target (gated by the role
-  model, ADR-004):
-  - *Option 0 — ops-side*: script / `examples/` binary + `psql \copy` (like
-    `make db-seed`). Best for one-off loads (initial user list — organisers are stable,
-    their data is not maintained by this app).
-  - *Option 1 — in-app, role-gated*: client parses CSV (pure helper in
-    `client/src/app/core/pure.ts`, vitest-covered; xlsx converted offline) → editable
-    preview grid with local format checks (on blur/submit, never per keystroke) → one
-    JSON POST → API validates all rows (pure fn, no DB), 422 with per-row
-    `{row, field, message}` on any invalid row, else inserts in a single transaction
-    (unique violations → 409). All-or-nothing; per-row errors mapped back onto grid rows.
-    Best for the recurring annual import (e.g. competition dates → `pos_round_category`).
-  - CSV-only in-app. Passwords never come from CSV. Client validation is advisory only;
-    the API is the single authoritative validator (no duplicated semantic rules).
-  - Deferred, separate feature: user contacts (mail/phone/address) — schema + import,
-    read-only in-app, data owned externally.
-- **UI cleanup and user login page** (after CSV import) — one feature resolving:
+- **User contacts** (deferred from the CSV-import feature, now implemented as 008 —
+  `docs/008-csv-import/`): schema + import of mail/phone/address, read-only in-app,
+  data owned externally.
+- **UI cleanup and user login page** — one feature resolving:
   - (a) user shall see their current location on a page (e.g. breadcrumb / context in
     the header: pos → round → category);
   - (b) user shall reasonably navigate back within a page (to a parent page);
