@@ -7,7 +7,7 @@ PostgreSQL. **Source of truth: `api/migrations/NNNN_name.up.sql` / `.down.sql`**
 ## 1. Source of truth & seeds
 
 - Migrations: `api/migrations/` (currently `0001_create_enums`, `0002_round_document_submission`,
-  `0003_create_app_user`, `0004_add_app_user_roles`, `0005_user_lifecycle`).
+  `0003_create_app_user`, `0004_add_app_user_roles`, `0005_user_lifecycle`, `0006_pii_contact`).
   Applied in order by sqlx; `_sqlx_migrations` table tracks them.
 - Seeds (`make db-seed`, psql `\copy` from `enums/*.csv`):
   - `pos_enum.csv` → `pos`, `round_enum.csv` → `round`,
@@ -38,7 +38,9 @@ app_user 1────< app_user_role >────0..1 pos      (pos_code '' = 
   │
   ├────0..1 app_user (created_by self-FK nullable, state, type)
   │
-  └────1 app_user_activation                 (single-use activation token)
+  ├────1 app_user_activation                 (single-use activation token)
+  │
+  └────0..1 pii_contact                      (PII: contact data, docs/010)
 ```
 
 ## 3. Table reference
@@ -82,6 +84,12 @@ app_user 1────< app_user_role >────0..1 pos      (pos_code '' = 
 | `app_user_activation` | `user_id` PK FK→app_user (cascade), `activation_token` uuid unique default `gen_random_uuid()`, `created_on` timestamp default UTC now, `expires_on` timestamp (app-set, created_on + 30 days), `activated` bool default false | single-use activation token; generated/refreshed by an administrator via `POST /api/users/{id}/activation-token` |
 | index `app_user_role_one_chairman_per_pos` | `create unique index on app_user_role (pos_code) where role_code = 'chairman'` | exactly one chairman per pos, DB-enforced; the only writer of pos-scoped roles is `PUT /api/role-mapping` (whole mapping, single tx; docs/008) |
 
+### PII contact (`0006`, docs/010-user-contacts/)
+
+| Table | Columns | Notes |
+|---|---|---|
+| `pii_contact` | `user_id` integer PK FK→app_user (cascade), `title_before`, `first_name`, `middle_name`, `last_name`, `title_after`, `email`, `phone` — all text, nullable | 1:0..1 with `app_user` (no row = no contact). The `pii_` prefix marks sensitive data as a category — future `pii_*` tables (addresses, contract/banking) follow the same naming (user decision 2026-12-30). Externally owned data (CSV import, docs/008) + self-service via `PUT /api/me`; read-only in the admin UI. `POST /api/users/{id}/remove` also deletes the row (PII must not linger on a `removed` user). Wire type `api/src/users.rs::ContactInfo`; validation in `validate_contact` (email ≈ `^[^\s@]+@[^\s@]+\.[^\s@]+$` ≤254, titles ≤32, names ≤64, phone ≤32; empty → NULL) |
+
 ### Endpoint ↔ table map
 
 | Endpoint(s) | Tables |
@@ -90,8 +98,8 @@ app_user 1────< app_user_role >────0..1 pos      (pos_code '' = 
 | `GET /api/enum/{schema}` | the 5 lookup tables (whitelisted) |
 | `GET/POST/DELETE /api/document/...` (POST/DELETE role-guarded) | round_document_submission, pos_round_category, pos, pos_category, round_category_submission_info + part/type lookups; guard reads app_user + app_user_role(+_category) |
 | `GET/POST /api/round-info/...` (POST admin-only) | round_category_submission_info, pos_round_category; guard reads app_user + app_user_role |
-| `POST /api/login`, `GET /api/me` | app_user (+ app_user_role on authenticated requests) |
-| `GET/POST /api/users`, `POST /api/users/{id}/...`, `PUT /api/role-mapping` (admin-only; the only writer of pos-scoped roles) | app_user, app_user_role, app_user_role_category, app_user_activation |
+| `POST /api/login`, `GET /api/me`, `PUT /api/me` | app_user (+ app_user_role on authenticated requests; + pii_contact on the `/api/me` reads/writes, docs/010) |
+| `GET/POST /api/users`, `GET /api/users/{id}` (admin or self), `POST /api/users/{id}/...`, `PUT /api/role-mapping` (admin-only; the only writer of pos-scoped roles) | app_user, app_user_role, app_user_role_category, app_user_activation, pii_contact (docs/010) |
 | `GET/POST /api/activation/{token}` (anonymous) | app_user, app_user_activation |
 
 ## 4. Conventions

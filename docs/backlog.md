@@ -10,9 +10,12 @@ history + `docs/adr/` (ADR-001/002/003/004) + `docs/architecture.md`.
   Needs a committed `openapi.json` snapshot (dump step, e.g. a `#[test]` writing
   `ApiDoc::openapi()`) + regeneration rule, and an ADR — decided 2026-12-29 to stay
   hand-written for now (see `docs/007-user-mgmt/` discussion); revisit when the API grows.
-- **User contacts** (deferred from the CSV-import feature, now implemented as 008 —
-  `docs/008-csv-import/`): schema + import of mail/phone/address, read-only in-app,
-  data owned externally.
+- **User contacts** — **implemented** (docs/010-user-contacts/, migration `0006_pii_contact`):
+  `pii_contact` PII table (titles, names, email, phone — no address yet), self-service edit of
+  username + contact on `/account` (`PUT /api/me`), read-only profile `/account/{id}`
+  (`GET /api/users/{id}`, admin or owner), contact columns in the 008 user-create CSV import,
+  read-only in the admin users table. Data owned externally + self-service. Remaining
+  `pii_*` tables (addresses, contract/banking) are future tasks in the same naming family.
 - **Email client module: mail client integration and mailing token activations**:
   - (a) a mail client module shall be created providing an API to send mails utilising
     TLS and an API key with the provider webglobe.sk;

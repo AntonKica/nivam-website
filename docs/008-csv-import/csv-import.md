@@ -24,10 +24,15 @@ converted offline). Resolves the backlog "CSV import" item.
   `username,pos_code,category_list,is_chairman`.
 - **Template download**: both import UIs get a button that downloads a ready-made
   template csv (generated client-side, no server round-trip): `users-template.csv` =
-  `username\nexample_user\n`; `role-mapping-template.csv` =
+  `username,title_before,first_name,middle_name,last_name,title_after,email,phone` +
+  `\nexample_user,,,Example,,,User,,example@example.com,+421900000000\n`;
+  `role-mapping-template.csv` =
   `username,pos_code,category_list,is_chairman\nexample_user,mo,"A B",false\nexample_chairman,mo,,true`.
-- **User csv**: header `username` only. The bulk response **issues one activation token
-  per user** (each user goes straight to `pending_activation`).
+- **User csv** (extended by docs/010-user-contacts): required header `username` plus the
+  OPTIONAL contact columns `title_before, first_name, middle_name, last_name, title_after,
+  email, phone` (any order; absent columns import as empty; an all-empty contact creates no
+  `pii_contact` row). The bulk response **issues one activation token per user** (each user
+  goes straight to `pending_activation`).
 - **Role-mapping csv columns**: `username`, `pos_code`, `category_list`, `is_chairman`
   (`true`/`false`, case-insensitive, empty = false). `is_chairman=true` ⇒ chairman of that
   pos; `category_list` non-empty ⇒ author_leader with those categories. **Both may be set
@@ -58,7 +63,8 @@ converted offline). Resolves the backlog "CSV import" item.
 
 ### API (breaking changes — both endpoints change shape)
 
-- `POST /api/users` — body is now a **JSON list** `[{"username": "..."}, ...]` (the
+- `POST /api/users` — body is now a **JSON list** `[{"username": "...", "contact": {...}?}, ...]`
+  (docs/010: optional per-row contact, written to `pii_contact` in the same tx; the
   single-create form posts a one-element list) → 201 with a **list**
   `[{...UserRow, activation_token}]`; each user inserted with
   `state = 'pending_activation'`, `type = 'competition_official'`, plus one
@@ -125,8 +131,9 @@ converted offline). Resolves the backlog "CSV import" item.
 
 ## Implementation notes (2026-12-30)
 
-- API: `POST /api/users` takes `Vec<CreateUserRequest>` (`{username}` only,
-  `deny_unknown_fields`) → 201 `Vec<CreatedUserResponse>` (UserRow + `activation_token`),
+- API: `POST /api/users` takes `Vec<CreateUserRequest>` (`{username, contact?}`,
+  `deny_unknown_fields`) → 201 `Vec<CreatedUserResponse>` (UserRow + `activation_token`;
+  UserRow carries `contact` since docs/010),
   single tx, per-row 422 `errors` (`api/src/error.rs::RowError`; only bulk endpoints carry
   the `errors` field), 409 for usernames already in the DB (nothing created).
   `PUT /api/role-mapping` (`api/src/users.rs::update_role_mapping`) validates the whole
@@ -135,7 +142,8 @@ converted offline). Resolves the backlog "CSV import" item.
   (the whole-mapping replace makes the per-pos DB-level check moot; the payload-level
   one-pos-per-user rule is `claim_pos` → 409).
 - Client: `parseCsvRows`/`parseCsv` in `client/src/app/core/pure.ts` (dialect above;
-  presence-only header check, extra columns ignored);
+  presence-only header check, extra columns ignored; `parseCsv` also takes OPTIONAL columns
+  appended after the required ones — used for the docs/010 user-csv contact columns);
   `parseUserCsv`/`parseRoleMappingCsv` + header/template constants in
   `client/src/app/admin/user-management/user-management-view.ts`; `apiRowErrors` in
   `core/api-wire.ts`; `downloadTextFile` in `core/download.ts`. User page: ONE editable

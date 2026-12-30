@@ -83,8 +83,9 @@ role, 401 without session; errors are ADR-003 `{code,message}`)
 
 | Method | Path | Role | Success | Notes |
 |---|---|---|---|---|
-| GET | `/api/users` | admin | 200 | list users with `state != 'removed'`, each with username, `type`, state, created_by username, role assignments (pos, categories) |
-| POST | `/api/users` | admin | 201 list | **bulk create** (docs/008): body is a JSON list `[{username}, ...]` (`deny_unknown_fields` — `type` is rejected); all-or-nothing in a single tx; each user created `type='competition_official'`, `state='pending_activation'`, plus one `app_user_activation` row (30 days); 201 = list of the created users, each with `activation_token`; empty list / invalid username / duplicate within the list → 422 with per-row `errors: [{row, field, message}]`; username already in DB → 409 `conflict` (nothing created) |
+| GET | `/api/users` | admin | 200 | list users with `state != 'removed'`, each with username, `type`, state, created_by username, role assignments (pos, categories) + read-only `contact` (pii_contact, docs/010) |
+| GET | `/api/users/{id}` | admin **or** the user themself | 200 | read-only profile (docs/010, `/account/{id}` page): `auth.is_admin()` or `auth.id == id`, else 403; unknown/`removed` → 404; response is a `UserRow` with `contact` |
+| POST | `/api/users` | admin | 201 list | **bulk create** (docs/008 + docs/010): body is a JSON list `[{username, contact?}, ...]` (`deny_unknown_fields` — `type` is rejected); all-or-nothing in a single tx; each user created `type='competition_official'`, `state='pending_activation'`, plus one `app_user_activation` row (30 days), plus a `pii_contact` row when the row's contact is non-empty; 201 = list of the created users, each with `activation_token` and `contact`; empty list / invalid username / invalid contact field / duplicate within the list → 422 with per-row `errors: [{row, field, message}]` (`contact.<field>`); username already in DB → 409 `conflict` (nothing created) |
 | PUT | `/api/role-mapping` | admin | 200 | **the only writer of pos-scoped roles, RFC 9110-conformant** (docs/008; replaces the per-pos `PUT /api/pos/{pos}/role-mapping`): body `{"poses": [{pos_code, chairman: user_id|null, leaders: [{user_id, categories: [...]}]}]}` is the COMPLETE desired mapping of ALL poses — poses not listed are emptied; applied in a single tx (delete all pos-scoped `chairman`/`author_leader` rows, re-insert; one chairman per pos via DB unique index); validation before any write: duplicate pos_code / unknown category → 422 (per-row `errors`), unknown pos/user → 404, admin-type user referenced → 403, user in two poses or category overlap in payload → 409 |
 | POST | `/api/users/{id}/activation-token` | admin | 200 `{activation_token}` | generate or refresh (upsert into `app_user_activation`, new uuid, fresh 30-day expiry, `activated=false`); user must be `initial`/`pending_activation`/`disabled` (a reset user re-enters via a fresh token), becomes `pending_activation`; unknown id → 404 |
 | POST | `/api/users/{id}/disable` | admin | 200 | state → `disabled` (from `initial`/`pending_activation`/`active`; sessions die on next request) |
@@ -160,4 +161,4 @@ role, 401 without session; errors are ADR-003 `{code,message}`)
 - Password change for a logged-in user — belongs to the login-page-split /
   account-management page task, not this feature.
 - Email delivery of activation tokens (backlog: contacts).
-- User contacts (mail/phone/address) — backlog.
+- User contacts (pii_contact) — implemented as 010 (`docs/010-user-contacts/`).

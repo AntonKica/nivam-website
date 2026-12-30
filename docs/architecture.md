@@ -20,7 +20,8 @@ ADR-003 `{"code","message"}` bodies, success is a plain payload — 201 only for
 | GET | `/api/health` | `app.rs::health` | no |
 | POST | `/api/login` | `auth.rs::login` | no |
 | POST | `/api/logout` | `auth.rs::logout` | no |
-| GET | `/api/me` | `auth.rs::me` (roles carry `categories`, docs/009) | yes |
+| GET | `/api/me` | `auth.rs::me` (roles carry `categories` docs/009; + `id` and `contact` docs/010) | yes |
+| PUT | `/api/me` | `auth.rs::update_me` (docs/010: own username + pii_contact, one tx; 409 taken username, 422 invalid; sessions stay valid) | yes |
 | POST | `/api/me/password` | `auth.rs::change_password` (docs/009: old password + confirmation → 204, all sessions invalidated) | yes |
 | GET | `/api/terminovnik` | `terminovnik.rs::terminovnik` | no |
 | GET | `/api/podklady/{pos_code}/{pos_round}/{pos_category}` | `podklady.rs::podklady` | no |
@@ -32,8 +33,9 @@ ADR-003 `{"code","message"}` bodies, success is a plain payload — 201 only for
 | GET | `/api/round-info/{pos_code}/{round_code}/{category_code}` | `round_info.rs::round_info_get` | no |
 | POST | `/api/round-info/{pos_code}/{round_code}/{category_code}` | `round_info.rs::round_info_update` | yes — admin only (403) |
 | GET | `/api/timeline` | `timeline.rs::timeline` | no |
-| GET | `/api/users` | `users.rs::list_users` | yes — admin only (403) |
-| POST | `/api/users` | `users.rs::create_users` (docs/008: bulk list → 201 list with activation tokens, single tx, per-row 422 `errors`) | yes — admin only (403) |
+| GET | `/api/users` | `users.rs::list_users` (rows carry read-only `contact`, docs/010) | yes — admin only (403) |
+| GET | `/api/users/{id}` | `users.rs::get_user` (docs/010: read-only profile for `/account/{id}`) | yes — admin **or** the user themself (403) |
+| POST | `/api/users` | `users.rs::create_users` (docs/008 + docs/010: bulk list of `{username, contact?}` → 201 list with activation tokens + contact, single tx, per-row 422 `errors`) | yes — admin only (403) |
 | PUT | `/api/role-mapping` | `users.rs::update_role_mapping` (docs/008: only writer of pos-scoped roles; whole-mapping replace of ALL poses, single tx) | yes — admin only (403) |
 | POST | `/api/users/{id}/activation-token` · `disable` · `reactivate` · `reset` · `remove` | `users.rs::*` state actions | yes — admin only (403) |
 | GET | `/api/activation/{token}` | `users.rs::activation_get` | no |
@@ -105,9 +107,12 @@ cookie on protected routes (401 otherwise) and resolves the full user — `app_u
 `app_user_role` (+ `app_user_role_category`) — on every authenticated request (ADR-004), so
 grants/revocations apply immediately. Only `state = 'active'` users may log in or hold a
 session (docs/007-user-mgmt: `login` and `resolve_app_user` 401 anything else, no state leak).
-`GET /api/me` returns username + `type` (creation context, `app_user.type`) + role assignments
-with their led `categories` (docs/009 auth-bar display; the client admin guard checks
-`administrator`). `POST /api/logout` clears the cookie. No server-side
+`GET /api/me` returns `id`, username + `type` (creation context, `app_user.type`) + role
+assignments with their led `categories` (docs/009 auth-bar display; the client admin guard
+checks `administrator`) + `contact` (pii_contact, docs/010; loaded only in this handler, not in
+`resolve_app_user`). `PUT /api/me` (docs/010) updates the own username + contact in one tx and
+returns the updated body; a username change does NOT invalidate sessions (the cookie carries
+user id + fingerprint, not the username). `POST /api/logout` clears the cookie. No server-side
 session store. Write-route handlers guard via `require_admin()` / `is_admin()` /
 `can_manage_documents(pos, cat)` → 403 `forbidden` when the role is insufficient; all GET
 routes except `/api/me` are anonymous.
@@ -217,6 +222,10 @@ Provisioning details: `docs/setup-test-server.md`.
   (`core/auth-bar.*`, `app.html`), `/login` + `/logout` + `/account` routes, guards redirect
   to `/login?redirect=…`, breadcrumbs + uniform back links, `POST /api/me/password` with
   session invalidation via the cookie password fingerprint, `/api/me` roles carry `categories`.
+- `docs/010-user-contacts/` — `pii_contact` PII table (migration 0006), self-service username +
+  contact edit on `/account` (`PUT /api/me`), read-only profile `/account/{id}`
+  (`GET /api/users/{id}`, admin or owner), contact columns in the 008 user CSV import,
+  shared `core/me.store.ts` for the auth bar.
 - `docs/adr/` — decision records (ADR-001 compile-time SQL, ADR-002 lib+bin split,
   ADR-003 ApiError, ADR-004 role model).
 - `docs/001-api-main/` was removed (2026-12-27, backlog item 6): it mapped the pre-split
