@@ -23,6 +23,8 @@ import {
   validateUsername,
   validatePassword,
   isAdmin,
+  parseCsvRows,
+  parseCsv,
   type CategoryDoc,
   type Entry,
   type EnumCode,
@@ -502,5 +504,59 @@ describe('isAdmin', () => {
     expect(isAdmin([{ role: 'administrator', pos_code: '' }])).toBe(true);
     expect(isAdmin([{ role: 'chairman', pos_code: 'mo' }])).toBe(false);
     expect(isAdmin([])).toBe(false);
+  });
+});
+
+describe('parseCsvRows (docs/008 dialect: comma, RFC 4180 quotes, UTF-8 BOM)', () => {
+  it('parses comma-separated rows with \\n and \\r\\n endings', () => {
+    expect(parseCsvRows('a,b\nc,d\n')).toEqual([
+      ['a', 'b'],
+      ['c', 'd'],
+    ]);
+    expect(parseCsvRows('a,b\r\nc,d\r\n')).toEqual([
+      ['a', 'b'],
+      ['c', 'd'],
+    ]);
+  });
+  it('strips a UTF-8 BOM', () => {
+    expect(parseCsvRows('﻿a,b')).toEqual([['a', 'b']]);
+  });
+  it('handles RFC 4180 quoting: "" escape, embedded commas and newlines', () => {
+    expect(parseCsvRows('a,"b""c","d,e","f\ng"')).toEqual([['a', 'b"c', 'd,e', 'f\ng']]);
+  });
+  it('returns null on unbalanced quotes', () => {
+    expect(parseCsvRows('a,"b')).toBeNull();
+  });
+  it('keeps trailing empty fields and a final row without newline', () => {
+    expect(parseCsvRows('a,')).toEqual([['a', '']]);
+    expect(parseCsvRows('a,b\nc,')).toEqual([
+      ['a', 'b'],
+      ['c', ''],
+    ]);
+  });
+});
+
+describe('parseCsv', () => {
+  it('rejects a wrong header as fileError', () => {
+    const r = parseCsv('user\nx\n', ['username']);
+    expect(r.fileError).toContain('Nesprávna hlavička');
+    expect(r.rows).toEqual([]);
+  });
+  it('rejects an empty file and unbalanced quotes', () => {
+    expect(parseCsv('', ['username']).fileError).toBe('Prázdny súbor');
+    expect(parseCsv('username\n"a', ['username']).fileError).toContain('neukončené');
+  });
+  it('returns data rows and skips blank lines', () => {
+    const r = parseCsv('username\na\n\nb\n', ['username']);
+    expect(r.fileError).toBeNull();
+    expect(r.rows).toEqual([['a'], ['b']]);
+    expect(r.errors).toEqual([]);
+  });
+  it('reports a wrong column count per row with the 1-based file line number', () => {
+    const r = parseCsv('a,b\n1,2\n3\n', ['a', 'b']);
+    expect(r.rows).toEqual([['1', '2']]);
+    expect(r.errors).toEqual([
+      { row: 3, field: '', message: expect.stringContaining('počet stĺpcov') },
+    ]);
   });
 });

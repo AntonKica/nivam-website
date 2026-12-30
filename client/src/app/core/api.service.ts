@@ -11,6 +11,7 @@ import type {
   ActivationTokenResponse,
   CodeNameRow,
   CreateUserRequest,
+  CreatedUserResponse,
   DocumentDelete,
   DocumentRow,
   HealthResponse,
@@ -19,6 +20,8 @@ import type {
   PodkladyResponse,
   PosCategoryRow,
   PosRow,
+  RoleMappingRequest,
+  RoleMappingResponse,
   RoundInfo,
   RoundInfoListRow,
   RoundInfoUpdate,
@@ -26,14 +29,12 @@ import type {
   SubmitResponse,
   TerminovnikResponse,
   TimelineEntry,
-  PosRoleMappingRequest,
-  PosRoleMappingResponse,
   UserAction,
   UserRow,
 } from './api.models';
 import { buildSubmitFormData, type SubmitEntry } from './api-wire';
 
-export { apiErrorMessage, buildSubmitFormData } from './api-wire';
+export { apiErrorMessage, apiRowErrors, buildSubmitFormData } from './api-wire';
 export type { SubmitEntry } from './api-wire';
 
 const enc = encodeURIComponent;
@@ -150,20 +151,21 @@ export class ApiService {
     return this.http.get<UserRow[]>('/api/users');
   }
 
-  createUser(req: CreateUserRequest): Observable<UserRow> {
-    return this.http.post<UserRow>('/api/users', req);
+  /**
+   * Bulk-create users (docs/008): body is a LIST of {username}; 201 returns the list of
+   * created users, each with a fresh `activation_token`. Single tx server-side —
+   * either all rows are created or none (422 carries per-row `errors`).
+   */
+  createUsers(reqs: CreateUserRequest[]): Observable<CreatedUserResponse[]> {
+    return this.http.post<CreatedUserResponse[]>('/api/users', reqs);
   }
 
   /**
-   * Replace the COMPLETE role mapping of one pos atomically (RFC 9110 PUT on the
-   * mapping resource; single tx on the server). Omitting a user removes their
-   * pos-scoped role; roles in other poses are untouched.
+   * Replace the COMPLETE role mapping of ALL poses atomically (docs/008, RFC 9110 PUT on
+   * the collection; single tx on the server). Poses not listed in the body are emptied.
    */
-  updatePosRoleMapping(
-    pos: string,
-    req: PosRoleMappingRequest,
-  ): Observable<PosRoleMappingResponse> {
-    return this.http.put<PosRoleMappingResponse>(`/api/pos/${enc(pos)}/role-mapping`, req);
+  updateRoleMapping(req: RoleMappingRequest): Observable<RoleMappingResponse> {
+    return this.http.put<RoleMappingResponse>('/api/role-mapping', req);
   }
 
   userAction(id: number, action: Exclude<UserAction, 'activation-token'>): Observable<UserRow> {

@@ -58,26 +58,44 @@ export interface UserRow {
   roles: RoleAssignmentRow[];
 }
 
+/** One item of the POST /api/users LIST body (docs/008): username only; deny_unknown_fields server-side. */
 export interface CreateUserRequest {
   username: string;
-  /** Creation context; `admin` is rejected with 403 (seed-only). Roles are assigned via the bulk pos mapping. */
-  type: UserType;
 }
 
-/** One author-leader entry of a pos role mapping (PUT /api/pos/{pos}/role-mapping). */
+/** 201 element of POST /api/users: the created user plus its fresh activation token. */
+export interface CreatedUserResponse extends UserRow {
+  activation_token: string;
+}
+
+/** One per-row error of a 422 `validation_failed` body (bulk endpoints, docs/008). */
+export interface RowError {
+  /** 1-based row number in the submitted list/file. */
+  row: number;
+  field: string;
+  message: string;
+}
+
+/** One author-leader entry of a pos role mapping. */
 export interface LeaderEntryRequest {
   user_id: number;
   categories: string[];
 }
 
-/**
- * Body of PUT /api/pos/{pos}/role-mapping: the COMPLETE desired mapping of the pos
- * (RFC 9110 replace semantics — omitting a user removes their pos-scoped role).
- */
-export interface PosRoleMappingRequest {
+/** One pos entry of the whole-mapping PUT /api/role-mapping body (docs/008). */
+export interface RoleMappingEntryRequest {
+  pos_code: string;
   /** User id of the pos chairman, or null for none. */
   chairman: number | null;
   leaders: LeaderEntryRequest[];
+}
+
+/**
+ * Body of PUT /api/role-mapping: the COMPLETE desired mapping of ALL poses
+ * (RFC 9110 replace semantics on the collection — poses not listed are emptied).
+ */
+export interface RoleMappingRequest {
+  poses: RoleMappingEntryRequest[];
 }
 
 export interface UserRef {
@@ -87,10 +105,13 @@ export interface UserRef {
 export interface LeaderEntryResponse extends LeaderEntryRequest {
   username: string;
 }
-export interface PosRoleMappingResponse {
+export interface RoleMappingEntryResponse {
   pos_code: string;
   chairman: UserRef | null;
   leaders: LeaderEntryResponse[];
+}
+export interface RoleMappingResponse {
+  poses: RoleMappingEntryResponse[];
 }
 
 /** Admin state actions on /api/users/{id}/... (docs/007-user-mgmt). */

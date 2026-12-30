@@ -2,7 +2,7 @@
 // imports): buildSubmitFormData must reproduce the exact multipart body the
 // legacy client sent, and apiErrorMessage the legacy `status + ' ' + text` strings.
 import { describe, it, expect } from 'vitest';
-import { apiErrorMessage, buildSubmitFormData, type SubmitEntry } from './api-wire';
+import { apiErrorMessage, apiRowErrors, buildSubmitFormData, type SubmitEntry } from './api-wire';
 
 const entry = (over: Partial<SubmitEntry>): SubmitEntry => ({
   file: new File(['x'], over.name ?? 'f.bin'),
@@ -87,5 +87,36 @@ describe('apiErrorMessage', () => {
   it('stringifies non-HTTP errors', () => {
     expect(apiErrorMessage(new Error('boom'))).toBe('Error: boom');
     expect(apiErrorMessage('x')).toBe('x');
+  });
+});
+
+describe('apiRowErrors (docs/008: 422 validation_failed per-row errors)', () => {
+  it('reads the errors array of a 422 body', () => {
+    expect(
+      apiRowErrors({
+        status: 422,
+        error: {
+          code: 'validation_failed',
+          message: 'invalid rows',
+          errors: [
+            { row: 2, field: 'username', message: 'neplatné meno' },
+            { row: 4, field: 'pos_code', message: 'neznáma súťaž' },
+          ],
+        },
+      }),
+    ).toEqual([
+      { row: 2, field: 'username', message: 'neplatné meno' },
+      { row: 4, field: 'pos_code', message: 'neznáma súťaž' },
+    ]);
+  });
+
+  it('returns [] for bodies without errors and for non-HTTP errors', () => {
+    expect(
+      apiRowErrors({ status: 422, error: { code: 'validation_failed', message: 'x' } }),
+    ).toEqual([]);
+    expect(apiRowErrors({ status: 409, error: { code: 'conflict', message: 'x' } })).toEqual([]);
+    expect(apiRowErrors({ status: 500, error: 'text' })).toEqual([]);
+    expect(apiRowErrors(new Error('boom'))).toEqual([]);
+    expect(apiRowErrors({ status: 422, error: { errors: 'not-an-array' } })).toEqual([]);
   });
 });

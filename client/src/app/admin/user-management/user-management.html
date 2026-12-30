@@ -7,11 +7,17 @@
 @if (error()) {
   <p class="error">{{ error() }}</p>
 }
-@if (token()) {
-  <p class="token">
-    Aktivačný token (odovzdajte používateľovi mimo systém):<br />
-    <code>/activate/{{ token() }}</code>
-  </p>
+@if (tokens().length > 0) {
+  <div class="token">
+    <p>Aktivačné tokeny (odovzdajte používateľom mimo systém):</p>
+    <ul>
+      @for (t of tokens(); track t.token) {
+        <li>
+          <strong>{{ t.username }}</strong>: <code>/activate/{{ t.token }}</code>
+        </li>
+      }
+    </ul>
+  </div>
 }
 
 @if (!loading()) {
@@ -48,14 +54,55 @@
   <form (ngSubmit)="create()">
     <p>
       <input [(ngModel)]="username" name="username" placeholder="Prihlasovacie meno" />
-      <select [(ngModel)]="userType" name="userType">
-        <option value="competition_official">odborný garant</option>
-      </select>
     </p>
-    <p class="hint">Role (predseda / vedúci autorského kolektívu) sa priraďujú na stránke rolí.</p>
+    <p class="hint">
+      Používateľ sa vytvorí ako odborný garant; role (predseda / vedúci autorského kolektívu) sa
+      priraďujú na stránke rolí.
+    </p>
     <button type="submit" [disabled]="busy()">Vytvoriť</button>
     @if (formError()) {
       <span class="error">{{ formError() }}</span>
     }
   </form>
+
+  <h2>Import používateľov z CSV</h2>
+  <p>
+    <button type="button" (click)="csvInput.click()" [disabled]="busy()">Vybrať CSV súbor</button>
+    <button type="button" (click)="downloadTemplate()">Stiahnuť šablónu</button>
+    <input #csvInput type="file" accept=".csv,text/csv" hidden (change)="onCsvFile($event)" />
+  </p>
+  @if (csvFileError()) {
+    <p class="error">{{ csvFileError() }}</p>
+  }
+  @if (csvErrors().length > 0) {
+    <ul class="error">
+      @for (e of csvErrors(); track $index) {
+        <li>
+          riadok {{ e.row }}
+          @if (e.field) {
+            ({{ e.field }})
+          }
+          — {{ e.message }}
+        </li>
+      }
+    </ul>
+  }
+  @if (csvPreview(); as rows) {
+    <p class="hint">{{ csvName() }} — {{ rows.length }} používateľov pripravených na vytvorenie:</p>
+    <table>
+      <tbody>
+        @for (r of rows; track $index) {
+          <tr>
+            <td>{{ r.username }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <p>
+      <button type="button" (click)="confirmCsvImport()" [disabled]="busy()">
+        Vytvoriť {{ rows.length }} používateľov
+      </button>
+      <button type="button" (click)="clearCsv()" [disabled]="busy()">Zrušiť import</button>
+    </p>
+  }
 }

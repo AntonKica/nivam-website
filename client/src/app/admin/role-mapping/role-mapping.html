@@ -7,22 +7,68 @@
 @if (error()) {
   <p class="error">{{ error() }}</p>
 }
+@if (mappingServerErrors().length > 0) {
+  <ul class="error">
+    @for (e of mappingServerErrors(); track $index) {
+      <li>
+        riadok {{ e.row }}
+        @if (e.field) {
+          ({{ e.field }})
+        }
+        — {{ e.message }}
+      </li>
+    }
+  </ul>
+}
 
 @if (!loading()) {
-  @for (p of poses(); track p.code) {
-    <h2>
-      {{ p.name }}
-      @if (!editingPos()) {
-        <button (click)="startEdit(p.code)" [disabled]="busy()">Upraviť</button>
+  <p>
+    @if (!editing()) {
+      <button (click)="startEdit()" [disabled]="busy()">Upraviť</button>
+    }
+    <button type="button" (click)="mappingCsvInput.click()" [disabled]="busy()">
+      Importovať CSV
+    </button>
+    <button type="button" (click)="downloadMappingTemplate()">Stiahnuť šablónu CSV</button>
+    <input
+      #mappingCsvInput
+      type="file"
+      accept=".csv,text/csv"
+      hidden
+      (change)="onMappingCsvFile($event)"
+    />
+  </p>
+  @if (mappingCsvFileError()) {
+    <p class="error">{{ mappingCsvFileError() }}</p>
+  }
+  @if (mappingCsvErrors().length > 0) {
+    <ul class="error">
+      @for (e of mappingCsvErrors(); track $index) {
+        <li>
+          riadok {{ e.row }}
+          @if (e.field) {
+            ({{ e.field }})
+          }
+          — {{ e.message }}
+        </li>
       }
-    </h2>
+    </ul>
+  }
+  @if (mappingCsvName() && editing()) {
+    <p class="hint">
+      Načítané zo súboru {{ mappingCsvName() }} — upravte a uložte zmeny (alebo zrušte).
+    </p>
+  }
+
+  @for (p of poses(); track p.code) {
+    <h2>{{ p.name }}</h2>
     <p>
       Predseda:
       <select
         [ngModel]="chairmanShown(p.code)"
-        (ngModelChange)="setDraftChairman($event)"
+        (ngModelChange)="setDraftChairman(p.code, $event)"
         [ngModelOptions]="{ standalone: true }"
-        [disabled]="!isEditing(p.code) || busy()"
+        [disabled]="!editing() || busy()"
       >
         <option [ngValue]="null">—</option>
         @for (u of assignable(); track u.id) {
@@ -44,10 +90,10 @@
         @for (row of leaderRows(p.code); track $index) {
           <tr>
             <td>
-              @if (isEditing(p.code)) {
+              @if (editing()) {
                 <select
                   [ngModel]="row.user_id"
-                  (ngModelChange)="setLeaderUser($index, $event)"
+                  (ngModelChange)="setLeaderUser(p.code, $index, $event)"
                   [ngModelOptions]="{ standalone: true }"
                   [disabled]="busy()"
                 >
@@ -64,28 +110,35 @@
                 <input
                   type="checkbox"
                   [checked]="leadsShown(p.code, row.user_id, c)"
-                  (change)="toggleDraftLeader(row.user_id, c)"
-                  [disabled]="!isEditing(p.code) || busy()"
+                  (change)="toggleDraftLeader(p.code, row.user_id, c)"
+                  [disabled]="!editing() || busy()"
                 />
               </td>
             }
             <td>
-              @if (isEditing(p.code)) {
-                <button (click)="removeLeaderRow($index)" [disabled]="busy()">Odstrániť</button>
+              @if (editing()) {
+                <button (click)="removeLeaderRow(p.code, $index)" [disabled]="busy()">
+                  Odstrániť
+                </button>
               }
             </td>
           </tr>
         }
       </tbody>
     </table>
-    @if (isEditing(p.code)) {
+    @if (editing()) {
       <p>
-        <button (click)="appendLeaderRow()" [disabled]="busy() || !canAppendRow()">
+        <button (click)="appendLeaderRow(p.code)" [disabled]="busy() || !canAppendRow()">
           Pridať riadok
         </button>
-        <button (click)="cancelEdit()" [disabled]="busy()">Zrušiť</button>
-        <button (click)="submitEdit(p.code)" [disabled]="busy()">Uložiť zmeny</button>
       </p>
     }
+  }
+
+  @if (editing()) {
+    <p>
+      <button (click)="cancelEdit()" [disabled]="busy()">Zrušiť</button>
+      <button (click)="submitEdit()" [disabled]="busy()">Uložiť zmeny</button>
+    </p>
   }
 }
