@@ -12,7 +12,7 @@ use tower_http::cors::CorsLayer;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
 
-use crate::auth::{login, logout, me};
+use crate::auth::{change_password, login, logout, me};
 use crate::documents::{document_delete, document_list, document_submit};
 use crate::enums::enum_lookup;
 use crate::error::{ApiError, ErrorBody};
@@ -100,6 +100,7 @@ pub async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse
         crate::auth::login,
         crate::auth::logout,
         crate::auth::me,
+        crate::auth::change_password,
         crate::terminovnik::terminovnik,
         crate::podklady::podklady,
         crate::enums::enum_lookup,
@@ -127,6 +128,7 @@ pub async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse
         crate::auth::LoginRequest,
         crate::auth::LoginResponse,
         crate::auth::MeResponse,
+        crate::auth::ChangePasswordRequest,
         crate::terminovnik::TerminovnikResponse,
         crate::terminovnik::PosGroup,
         crate::terminovnik::CategoryRow,
@@ -168,6 +170,7 @@ pub fn build_app(state: AppState) -> Router {
         .route("/api/login", post(login))
         .route("/api/logout", post(logout))
         .route("/api/me", get(me))
+        .route("/api/me/password", post(change_password))
         .route("/api/terminovnik", get(terminovnik))
         .route(
             "/api/podklady/{pos_code}/{pos_round}/{pos_category}",

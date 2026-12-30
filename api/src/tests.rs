@@ -410,7 +410,7 @@ async fn auth_flow(pool: PgPool) {
     assert_eq!(json["type"], "admin");
     assert_eq!(
         json["roles"],
-        json!([{ "role": "administrator", "pos_code": "" }])
+        json!([{ "role": "administrator", "pos_code": "", "categories": [] }])
     );
 }
 
@@ -730,6 +730,129 @@ async fn me_requires_auth(pool: PgPool) {
     let (status, _, json) = call(&app, get("/api/me")).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(json["code"], "unauthorized");
+}
+
+/// docs/009: /api/me carries the led categories per role assignment (auth-bar display).
+#[sqlx::test(migrations = "./migrations")]
+async fn me_includes_role_categories(pool: PgPool) {
+    seed(&pool).await;
+    let uid = add_user(&pool, "leader").await;
+    grant_role(&pool, uid, "author_leader", "mo").await;
+    grant_category(&pool, uid, "mo", "A").await;
+    let (app, _dir) = test_app(pool);
+    let cookie = login_cookie_as(&app, "leader").await;
+    let (status, _, json) = call(&app, get_cookie("/api/me", &cookie)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["username"], "leader");
+    assert_eq!(json["type"], "competition_official");
+    assert_eq!(
+        json["roles"],
+        json!([{ "role": "author_leader", "pos_code": "mo", "categories": ["A"] }])
+    );
+}
+
+/// docs/009: POST /api/me/password — old password + confirmation required; on success
+/// all sessions are invalidated (cookie fingerprint) and only the new password logs in.
+#[sqlx::test(migrations = "./migrations")]
+async fn change_password_invalidates_sessions(pool: PgPool) {
+    seed(&pool).await;
+    let (app, _dir) = test_app(pool);
+    let cookie = login_cookie(&app).await;
+    let body = |old: &str, new: &str, confirm: &str| json!({"old_password": old, "new_password": new, "confirm_new_password": confirm});
+    // anonymous -> 401
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            "/api/me/password",
+            body("x", "newsecret1", "newsecret1"),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(json["code"], "unauthorized");
+    // confirm mismatch -> 422
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            "/api/me/password",
+            body(TEST_PASSWORD, "newsecret1", "other123"),
+            Some(&cookie),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(json["code"], "validation_failed");
+    // too-short new password -> 422 (same rule as activation, users::validate_password)
+    let (status, _, _) = call(
+        &app,
+        post_json(
+            "/api/me/password",
+            body(TEST_PASSWORD, "short", "short"),
+            Some(&cookie),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    // wrong old password -> 401
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            "/api/me/password",
+            body("wrong-old", "newsecret1", "newsecret1"),
+            Some(&cookie),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(json["code"], "unauthorized");
+    // success -> 204
+    let (status, _, _) = call(
+        &app,
+        post_json(
+            "/api/me/password",
+            body(TEST_PASSWORD, "newsecret1", "newsecret1"),
+            Some(&cookie),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    // the old session cookie is now invalid (password fingerprint changed)
+    let (status, _, _) = call(&app, get_cookie("/api/me", &cookie)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // old password no longer logs in; the new password does
+    let (status, _, _) = call(
+        &app,
+        post_json(
+            "/api/login",
+            json!({"username": "admin", "password_hash": TEST_PASSWORD}),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, headers, _) = call(
+        &app,
+        post_json(
+            "/api/login",
+            json!({"username": "admin", "password_hash": "newsecret1"}),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let new_cookie = headers
+        .get("set-cookie")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string();
+    let (status, _, json) = call(&app, get_cookie("/api/me", &new_cookie)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["username"], "admin");
 }
 
 /// Write routes reject anonymous requests with 401 before any role check.

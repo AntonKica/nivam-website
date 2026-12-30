@@ -102,7 +102,7 @@ fn validate_username(username: &str) -> Result<(), ApiError> {
     }
 }
 
-fn validate_password(password: &str) -> Result<(), ApiError> {
+pub(crate) fn validate_password(password: &str) -> Result<(), ApiError> {
     if (8..=128).contains(&password.len()) {
         Ok(())
     } else {

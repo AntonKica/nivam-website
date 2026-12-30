@@ -1,7 +1,10 @@
-use argon2::{Argon2, PasswordHash, PasswordVerifier};
+use argon2::{
+    password_hash::{rand_core::OsRng, PasswordHasher, SaltString},
+    Argon2, PasswordHash, PasswordVerifier,
+};
 use axum::{
     extract::{FromRef, FromRequestParts, State},
-    http::request::Parts,
+    http::{request::Parts, StatusCode},
     response::Json,
 };
 use axum_extra::extract::cookie::{Cookie, Key, SameSite, SignedCookieJar};
@@ -27,8 +30,23 @@ pub struct LoginResponse {
 const SESSION_COOKIE: &str = "nivam_session";
 const SESSION_TTL_SECS: i64 = 7 * 24 * 60 * 60;
 
-fn session_value(user_id: i32) -> String {
-    format!("{}:{}", user_id, Utc::now().timestamp() + SESSION_TTL_SECS)
+/// Fingerprint of the current password hash, bound into the session cookie value
+/// (docs/009): a password change instantly invalidates all existing sessions,
+/// without a session table — sessions stay stateless signed cookies. Uses the
+/// trailing 12 chars of the argon2-encoded hash (the hash itself) — the leading
+/// chars are the constant `$argon2id$v=…` algorithm prefix shared by all hashes.
+fn password_fingerprint(password_hash: &str) -> String {
+    let len = password_hash.chars().count();
+    password_hash.chars().skip(len.saturating_sub(12)).collect()
+}
+
+fn session_value(user_id: i32, password_hash: &str) -> String {
+    format!(
+        "{}:{}:{}",
+        user_id,
+        Utc::now().timestamp() + SESSION_TTL_SECS,
+        password_fingerprint(password_hash)
+    )
 }
 
 #[utoipa::path(
@@ -90,7 +108,7 @@ pub async fn login(
     .await?;
 
     let jar = jar.add(
-        Cookie::build((SESSION_COOKIE, session_value(row.id)))
+        Cookie::build((SESSION_COOKIE, session_value(row.id, &hash)))
             .path("/")
             .http_only(true)
             .same_site(SameSite::Lax)
@@ -213,6 +231,9 @@ pub struct RoleAssignment {
     pub role: Role,
     /// `''` = global scope (administrator); otherwise a pos code.
     pub pos_code: String,
+    /// Categories the user leads under this role (author_leader only; `[]` otherwise).
+    /// Serialized in `GET /api/me` for the auth-bar display (docs/009).
+    pub categories: Vec<String>,
 }
 
 /// Authenticated user with roles resolved from the DB on every request (ADR-004):
@@ -271,9 +292,9 @@ pub fn require_admin(auth: &AppUser) -> Result<(), ApiError> {
 
 /// Load the user row + role assignments; 401 if the user no longer exists or is not
 /// `active` (docs/007-user-mgmt: disable/remove kills existing sessions on the next request).
-async fn resolve_app_user(id: i32, pool: &PgPool) -> Result<AppUser, ApiError> {
+async fn resolve_app_user(id: i32, fingerprint: &str, pool: &PgPool) -> Result<AppUser, ApiError> {
     let user = sqlx::query!(
-        "select username, last_logged_in, state, type as user_type from app_user where id = $1",
+        "select username, last_logged_in, state, type as user_type, password_hash as \"password_hash?\" from app_user where id = $1",
         id
     )
     .fetch_optional(pool)
@@ -282,8 +303,26 @@ async fn resolve_app_user(id: i32, pool: &PgPool) -> Result<AppUser, ApiError> {
     if UserState::from_code(&user.state) != Some(UserState::Active) {
         return Err(ApiError::unauthorized());
     }
+    // docs/009: the cookie carries the password-hash fingerprint from login time;
+    // a password change therefore invalidates all existing sessions.
+    let Some(hash) = &user.password_hash else {
+        return Err(ApiError::unauthorized());
+    };
+    if password_fingerprint(hash) != fingerprint {
+        return Err(ApiError::unauthorized());
+    }
     let user_type = UserType::from_code(&user.user_type)
         .ok_or_else(|| ApiError::internal("unknown type in app_user"))?;
+    let cat_rows = sqlx::query!(
+        "select pos_code, category_code from app_user_role_category where user_id = $1 order by pos_code, category_code",
+        id
+    )
+    .fetch_all(pool)
+    .await?;
+    let leader_categories: Vec<(String, String)> = cat_rows
+        .into_iter()
+        .map(|r| (r.pos_code, r.category_code))
+        .collect();
     let role_rows = sqlx::query!(
         "select role_code, pos_code from app_user_role where user_id = $1 order by role_code, pos_code",
         id
@@ -294,21 +333,18 @@ async fn resolve_app_user(id: i32, pool: &PgPool) -> Result<AppUser, ApiError> {
     for r in role_rows {
         let role = Role::from_code(&r.role_code)
             .ok_or_else(|| ApiError::internal("unknown role_code in app_user_role"))?;
+        // docs/009: /api/me carries the led categories per role assignment
+        let categories = leader_categories
+            .iter()
+            .filter(|(p, _)| *p == r.pos_code)
+            .map(|(_, c)| c.clone())
+            .collect();
         roles.push(RoleAssignment {
             role,
             pos_code: r.pos_code,
+            categories,
         });
     }
-    let cat_rows = sqlx::query!(
-        "select pos_code, category_code from app_user_role_category where user_id = $1 order by pos_code, category_code",
-        id
-    )
-    .fetch_all(pool)
-    .await?;
-    let leader_categories = cat_rows
-        .into_iter()
-        .map(|r| (r.pos_code, r.category_code))
-        .collect();
     Ok(AppUser {
         id,
         username: user.username,
@@ -319,16 +355,22 @@ async fn resolve_app_user(id: i32, pool: &PgPool) -> Result<AppUser, ApiError> {
     })
 }
 
-/// Parse the session cookie value `"<user_id>:<expiry_ts>"`; `None` if malformed
-/// or expired.
-fn parse_session_id(value: &str) -> Option<i32> {
-    let (id, exp) = value.split_once(':')?;
+/// Parse the session cookie value `"<user_id>:<expiry_ts>:<password_fingerprint>"`;
+/// `None` if malformed or expired (docs/009: 3-part format — old 2-part cookies are
+/// rejected, those sessions simply log in again).
+fn parse_session(value: &str) -> Option<(i32, String)> {
+    let (rest, fingerprint) = value.rsplit_once(':')?;
+    let (id, exp) = rest.split_once(':')?;
     let id: i32 = id.parse().ok()?;
     let exp: i64 = exp.parse().ok()?;
     if exp < Utc::now().timestamp() {
         return None;
     }
-    Some(id)
+    Some((id, fingerprint.to_string()))
+}
+
+fn parse_session_id(value: &str) -> Option<i32> {
+    parse_session(value).map(|(id, _)| id)
 }
 
 /// Non-failing session check used by the logging middleware (`crate::logging`):
@@ -358,9 +400,9 @@ where
             .await
             .map_err(|_| ApiError::internal("cookie jar error"))?;
         let cookie = jar.get(SESSION_COOKIE).ok_or_else(ApiError::unauthorized)?;
-        let id = parse_session_id(cookie.value()).ok_or_else(ApiError::unauthorized)?;
+        let (id, fingerprint) = parse_session(cookie.value()).ok_or_else(ApiError::unauthorized)?;
         let pool = &AppState::from_ref(state).pool;
-        resolve_app_user(id, pool).await
+        resolve_app_user(id, &fingerprint, pool).await
     }
 }
 
@@ -389,4 +431,71 @@ pub async fn me(auth: AppUser) -> Result<Json<MeResponse>, ApiError> {
         user_type: auth.user_type,
         roles: auth.roles,
     }))
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+pub struct ChangePasswordRequest {
+    old_password: String,
+    new_password: String,
+    confirm_new_password: String,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/me/password",
+    request_body = ChangePasswordRequest,
+    responses(
+        (status = 204, description = "Password changed; all existing sessions invalidated", body = ()),
+        (status = 400, description = "Malformed request body", body = ErrorBody),
+        (status = 401, description = "Not logged in, or wrong old password", body = ErrorBody),
+        (status = 422, description = "new_password empty/too weak, or != confirm_new_password", body = ErrorBody),
+        (status = 500, description = "Database error", body = ErrorBody)
+    )
+)]
+/// Change the logged-in user's password (docs/009, backlog (f)): requires the old
+/// password and a confirmation. On success every existing session is invalidated via
+/// the cookie fingerprint (see `password_fingerprint`), so the user is logged out.
+pub async fn change_password(
+    State(state): State<AppState>,
+    auth: AppUser,
+    ApiJson(payload): ApiJson<ChangePasswordRequest>,
+) -> Result<StatusCode, ApiError> {
+    if payload.new_password.is_empty() || payload.new_password != payload.confirm_new_password {
+        return Err(ApiError::validation_failed(
+            "new_password and confirm_new_password must match",
+        ));
+    }
+    crate::users::validate_password(&payload.new_password)?;
+    let row = sqlx::query!(
+        "select password_hash as \"password_hash?\" from app_user where id = $1",
+        auth.id
+    )
+    .fetch_one(&state.pool)
+    .await?;
+    let Some(old_hash) = row.password_hash else {
+        return Err(ApiError::unauthorized());
+    };
+    let parsed = PasswordHash::new(&old_hash)
+        .map_err(|_| ApiError::internal("invalid stored password hash"))?;
+    if Argon2::default()
+        .verify_password(payload.old_password.as_bytes(), &parsed)
+        .is_err()
+    {
+        // attempted username is logged; the passwords are never logged
+        tracing::warn!(username = %auth.username, "password change failed: bad old password");
+        return Err(ApiError::unauthorized());
+    }
+    let salt = SaltString::generate(&mut OsRng);
+    let new_hash = Argon2::default()
+        .hash_password(payload.new_password.as_bytes(), &salt)
+        .map_err(|_| ApiError::internal("password hashing failed"))?
+        .to_string();
+    sqlx::query!(
+        "update app_user set password_hash = $1 where id = $2",
+        new_hash,
+        auth.id
+    )
+    .execute(&state.pool)
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
