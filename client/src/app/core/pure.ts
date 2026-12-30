@@ -373,3 +373,38 @@ export function submittedGroups(
   }
   return [...m.entries()].map(([category, rows]) => ({ category, rows }));
 }
+
+// --- user management (docs/007-user-mgmt); mirrors the API validation in api/src/users.rs ---
+// (the API is authoritative; these client checks are advisory, for form feedback)
+
+export const USERNAME_MIN = 3;
+export const USERNAME_MAX = 64;
+export const PASSWORD_MIN = 8;
+export const PASSWORD_MAX = 128;
+
+const USERNAME_RX = /^[a-z0-9._-]+$/;
+
+/** null = valid; otherwise a Slovak error message. */
+export function validateUsername(username: string): string | null {
+  if (
+    username.length < USERNAME_MIN ||
+    username.length > USERNAME_MAX ||
+    !USERNAME_RX.test(username)
+  ) {
+    return `Meno musí mať ${USERNAME_MIN}–${USERNAME_MAX} znakov z [a-z0-9._-]`;
+  }
+  return null;
+}
+
+/** null = valid; otherwise a Slovak error message. */
+export function validatePassword(password: string): string | null {
+  if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) {
+    return `Heslo musí mať ${PASSWORD_MIN}–${PASSWORD_MAX} znakov`;
+  }
+  return null;
+}
+
+/** Whether the role list contains the global administrator role (admin route guard). */
+export function isAdmin(roles: { role: string }[]): boolean {
+  return roles.some((r) => r.role === 'administrator');
+}

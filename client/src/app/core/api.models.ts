@@ -21,6 +21,89 @@ export interface LoginResponse {
 }
 export interface MeResponse {
   username: string;
+  /** Creation context of the user (`admin` / `competition_official`; migration 0005). */
+  type: UserType;
+  /** Role assignments of the logged-in user; the admin route guard checks `administrator`. */
+  roles: RoleAssignment[];
+}
+
+/** Hardcoded role enum (ADR-004), serde snake_case on the wire. */
+export type RoleCode = 'administrator' | 'chairman' | 'author_leader';
+
+/** Creation context of an app_user (migration 0005 `app_user.type`, api/src/auth.rs::UserType). */
+export type UserType = 'admin' | 'competition_official';
+
+export interface RoleAssignment {
+  role: RoleCode;
+  /** `''` = global scope (administrator). */
+  pos_code: string;
+}
+
+/** User lifecycle state (migration 0005, api/src/auth.rs::UserState). */
+export type UserState = 'initial' | 'pending_activation' | 'active' | 'disabled' | 'removed';
+
+export interface RoleAssignmentRow {
+  role: RoleCode;
+  pos_code: string;
+  categories: string[];
+}
+
+export interface UserRow {
+  id: number;
+  username: string;
+  state: UserState;
+  /** Creation context (wire field `type`); `admin` is seed-only, never via the API. */
+  type: UserType;
+  created_by: string | null;
+  roles: RoleAssignmentRow[];
+}
+
+export interface CreateUserRequest {
+  username: string;
+  /** Creation context; `admin` is rejected with 403 (seed-only). Roles are assigned via the bulk pos mapping. */
+  type: UserType;
+}
+
+/** One author-leader entry of a pos role mapping (PUT /api/pos/{pos}/role-mapping). */
+export interface LeaderEntryRequest {
+  user_id: number;
+  categories: string[];
+}
+
+/**
+ * Body of PUT /api/pos/{pos}/role-mapping: the COMPLETE desired mapping of the pos
+ * (RFC 9110 replace semantics — omitting a user removes their pos-scoped role).
+ */
+export interface PosRoleMappingRequest {
+  /** User id of the pos chairman, or null for none. */
+  chairman: number | null;
+  leaders: LeaderEntryRequest[];
+}
+
+export interface UserRef {
+  id: number;
+  username: string;
+}
+export interface LeaderEntryResponse extends LeaderEntryRequest {
+  username: string;
+}
+export interface PosRoleMappingResponse {
+  pos_code: string;
+  chairman: UserRef | null;
+  leaders: LeaderEntryResponse[];
+}
+
+/** Admin state actions on /api/users/{id}/... (docs/007-user-mgmt). */
+export type UserAction = 'activation-token' | 'disable' | 'reactivate' | 'reset' | 'remove';
+
+export interface ActivationTokenResponse {
+  activation_token: string;
+}
+export interface ActivationInfo {
+  username: string;
+}
+export interface ActivateRequest {
+  password: string;
 }
 
 /** Row of the `pos` lookup table (/api/enum/pos). */

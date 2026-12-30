@@ -1,8 +1,11 @@
 <div class="topbar">
   @if (user(); as u) {
     <span
-      >Prihlásený ako: <b>{{ u }}</b> <button (click)="logout()">Odhlásiť sa</button></span
-    >
+      >Prihlásený ako: <b>{{ u }}</b> <button (click)="logout()">Odhlásiť sa</button>
+      @if (admin()) {
+        <a routerLink="/admin/user-management">Správa používateľov</a>
+      }
+    </span>
   } @else {
     <button (click)="toggleForm()">Prihlásiť sa</button>
   }

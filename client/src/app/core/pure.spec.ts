@@ -20,6 +20,9 @@ import {
   statusText,
   bucketView,
   submittedGroups,
+  validateUsername,
+  validatePassword,
+  isAdmin,
   type CategoryDoc,
   type Entry,
   type EnumCode,
@@ -463,5 +466,41 @@ describe('submittedGroups', () => {
       { category: 'B', rows: [b] },
     ]);
     expect(submittedGroups([])).toEqual([]);
+  });
+});
+
+// docs/007-user-mgmt: username/password rules mirror api/src/users.rs (advisory client-side)
+describe('validateUsername', () => {
+  it('accepts 3-64 chars of [a-z0-9._-]', () => {
+    expect(validateUsername('abc')).toBeNull();
+    expect(validateUsername('a.b-c_d9')).toBeNull();
+    expect(validateUsername('x'.repeat(64))).toBeNull();
+  });
+  it('rejects bad usernames', () => {
+    expect(validateUsername('ab')).not.toBeNull(); // too short
+    expect(validateUsername('x'.repeat(65))).not.toBeNull(); // too long
+    expect(validateUsername('UPPER')).not.toBeNull(); // uppercase
+    expect(validateUsername('has space')).not.toBeNull();
+    expect(validateUsername('')).not.toBeNull();
+  });
+});
+
+describe('validatePassword', () => {
+  it('accepts 8-128 chars', () => {
+    expect(validatePassword('12345678')).toBeNull();
+    expect(validatePassword('x'.repeat(128))).toBeNull();
+  });
+  it('rejects short/long passwords', () => {
+    expect(validatePassword('1234567')).not.toBeNull();
+    expect(validatePassword('x'.repeat(129))).not.toBeNull();
+    expect(validatePassword('')).not.toBeNull();
+  });
+});
+
+describe('isAdmin', () => {
+  it('is true only with the administrator role', () => {
+    expect(isAdmin([{ role: 'administrator', pos_code: '' }])).toBe(true);
+    expect(isAdmin([{ role: 'chairman', pos_code: 'mo' }])).toBe(false);
+    expect(isAdmin([])).toBe(false);
   });
 });

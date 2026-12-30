@@ -4,12 +4,14 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, apiErrorMessage } from '../core/api.service';
+import { isAdmin } from '../core/pure';
 
 @Component({
   selector: 'app-auth-bar',
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink],
   templateUrl: './auth-bar.html',
   styleUrl: './auth-bar.css',
 })
@@ -17,6 +19,7 @@ export class AuthBar {
   private readonly api = inject(ApiService);
 
   protected readonly user = signal<string | null>(null);
+  protected readonly admin = signal(false);
   protected readonly showForm = signal(false);
   protected readonly error = signal('');
   protected readonly busy = signal(false);
@@ -31,6 +34,7 @@ export class AuthBar {
     try {
       const me = await firstValueFrom(this.api.me());
       this.user.set(me.username);
+      this.admin.set(isAdmin(me.roles));
     } catch {
       /* stay logged out */
     }
@@ -62,6 +66,7 @@ export class AuthBar {
   protected async logout(): Promise<void> {
     await firstValueFrom(this.api.logout());
     this.user.set(null);
+    this.admin.set(false);
     this.showForm.set(false);
   }
 }

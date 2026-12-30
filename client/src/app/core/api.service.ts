@@ -6,7 +6,11 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import type {
+  ActivateRequest,
+  ActivationInfo,
+  ActivationTokenResponse,
   CodeNameRow,
+  CreateUserRequest,
   DocumentDelete,
   DocumentRow,
   HealthResponse,
@@ -22,6 +26,10 @@ import type {
   SubmitResponse,
   TerminovnikResponse,
   TimelineEntry,
+  PosRoleMappingRequest,
+  PosRoleMappingResponse,
+  UserAction,
+  UserRow,
 } from './api.models';
 import { buildSubmitFormData, type SubmitEntry } from './api-wire';
 
@@ -134,5 +142,45 @@ export class ApiService {
 
   timeline(): Observable<TimelineEntry[]> {
     return this.http.get<TimelineEntry[]>('/api/timeline');
+  }
+
+  // --- user management (docs/007-user-mgmt); /api/users* are admin-only on the server ---
+
+  listUsers(): Observable<UserRow[]> {
+    return this.http.get<UserRow[]>('/api/users');
+  }
+
+  createUser(req: CreateUserRequest): Observable<UserRow> {
+    return this.http.post<UserRow>('/api/users', req);
+  }
+
+  /**
+   * Replace the COMPLETE role mapping of one pos atomically (RFC 9110 PUT on the
+   * mapping resource; single tx on the server). Omitting a user removes their
+   * pos-scoped role; roles in other poses are untouched.
+   */
+  updatePosRoleMapping(
+    pos: string,
+    req: PosRoleMappingRequest,
+  ): Observable<PosRoleMappingResponse> {
+    return this.http.put<PosRoleMappingResponse>(`/api/pos/${enc(pos)}/role-mapping`, req);
+  }
+
+  userAction(id: number, action: Exclude<UserAction, 'activation-token'>): Observable<UserRow> {
+    return this.http.post<UserRow>(`/api/users/${id}/${action}`, {});
+  }
+
+  activationToken(id: number): Observable<ActivationTokenResponse> {
+    return this.http.post<ActivationTokenResponse>(`/api/users/${id}/activation-token`, {});
+  }
+
+  /** Anonymous: check an activation token; 404 = unknown/expired/used. */
+  activationGet(token: string): Observable<ActivationInfo> {
+    return this.http.get<ActivationInfo>(`/api/activation/${enc(token)}`);
+  }
+
+  /** Anonymous: set the password and activate the account (201). */
+  activationPost(token: string, req: ActivateRequest): Observable<ActivationInfo> {
+    return this.http.post<ActivationInfo>(`/api/activation/${enc(token)}`, req);
   }
 }

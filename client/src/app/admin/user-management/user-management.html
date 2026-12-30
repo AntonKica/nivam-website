@@ -1,0 +1,61 @@
+<h1>SPRÁVA POUŽÍVATEĽOV</h1>
+<p><a routerLink="/admin/user-management/role-mapping">Zobrazenie rolí podľa súťaží</a></p>
+
+@if (loading()) {
+  <p>Načítava sa…</p>
+}
+@if (error()) {
+  <p class="error">{{ error() }}</p>
+}
+@if (token()) {
+  <p class="token">
+    Aktivačný token (odovzdajte používateľovi mimo systém):<br />
+    <code>/activate/{{ token() }}</code>
+  </p>
+}
+
+@if (!loading()) {
+  <table>
+    <thead>
+      <tr>
+        <th>Meno</th>
+        <th>Typ</th>
+        <th>Stav</th>
+        <th>Vytvoril</th>
+        <th>Role</th>
+        <th>Akcie</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (u of users(); track u.id) {
+        <tr>
+          <td>{{ u.username }}</td>
+          <td>{{ typeLabel(u.type) }}</td>
+          <td>{{ stateLabel(u.state) }}</td>
+          <td>{{ u.created_by ?? '—' }}</td>
+          <td>{{ roleSummary(u.roles) }}</td>
+          <td>
+            @for (a of userActions(u.state); track a) {
+              <button (click)="runAction(u, a)">{{ actionLabel(a) }}</button>
+            }
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+
+  <h2>Nový používateľ</h2>
+  <form (ngSubmit)="create()">
+    <p>
+      <input [(ngModel)]="username" name="username" placeholder="Prihlasovacie meno" />
+      <select [(ngModel)]="userType" name="userType">
+        <option value="competition_official">odborný garant</option>
+      </select>
+    </p>
+    <p class="hint">Role (predseda / vedúci autorského kolektívu) sa priraďujú na stránke rolí.</p>
+    <button type="submit" [disabled]="busy()">Vytvoriť</button>
+    @if (formError()) {
+      <span class="error">{{ formError() }}</span>
+    }
+  </form>
+}

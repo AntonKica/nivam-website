@@ -1,0 +1,91 @@
+<h1>ROLE PODĽA SÚŤAŽÍ</h1>
+<p><a routerLink="/admin/user-management">Späť na správu používateľov</a></p>
+
+@if (loading()) {
+  <p>Načítava sa…</p>
+}
+@if (error()) {
+  <p class="error">{{ error() }}</p>
+}
+
+@if (!loading()) {
+  @for (p of poses(); track p.code) {
+    <h2>
+      {{ p.name }}
+      @if (!editingPos()) {
+        <button (click)="startEdit(p.code)" [disabled]="busy()">Upraviť</button>
+      }
+    </h2>
+    <p>
+      Predseda:
+      <select
+        [ngModel]="chairmanShown(p.code)"
+        (ngModelChange)="setDraftChairman($event)"
+        [ngModelOptions]="{ standalone: true }"
+        [disabled]="!isEditing(p.code) || busy()"
+      >
+        <option [ngValue]="null">—</option>
+        @for (u of assignable(); track u.id) {
+          <option [ngValue]="u.id">{{ u.username }}</option>
+        }
+      </select>
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>Vedúci autorského kolektívu</th>
+          @for (c of categoriesOfPos(p.code); track c) {
+            <th>{{ c }}</th>
+          }
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of leaderRows(p.code); track $index) {
+          <tr>
+            <td>
+              @if (isEditing(p.code)) {
+                <select
+                  [ngModel]="row.user_id"
+                  (ngModelChange)="setLeaderUser($index, $event)"
+                  [ngModelOptions]="{ standalone: true }"
+                  [disabled]="busy()"
+                >
+                  @for (u of assignable(); track u.id) {
+                    <option [ngValue]="u.id">{{ u.username }}</option>
+                  }
+                </select>
+              } @else {
+                {{ usernameOf(row.user_id) }}
+              }
+            </td>
+            @for (c of categoriesOfPos(p.code); track c) {
+              <td>
+                <input
+                  type="checkbox"
+                  [checked]="leadsShown(p.code, row.user_id, c)"
+                  (change)="toggleDraftLeader(row.user_id, c)"
+                  [disabled]="!isEditing(p.code) || busy()"
+                />
+              </td>
+            }
+            <td>
+              @if (isEditing(p.code)) {
+                <button (click)="removeLeaderRow($index)" [disabled]="busy()">Odstrániť</button>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    @if (isEditing(p.code)) {
+      <p>
+        <button (click)="appendLeaderRow()" [disabled]="busy() || !canAppendRow()">
+          Pridať riadok
+        </button>
+        <button (click)="cancelEdit()" [disabled]="busy()">Zrušiť</button>
+        <button (click)="submitEdit(p.code)" [disabled]="busy()">Uložiť zmeny</button>
+      </p>
+    }
+  }
+}
