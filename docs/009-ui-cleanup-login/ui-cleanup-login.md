@@ -36,7 +36,15 @@ Status: **implemented** (2026-12-30, branch `feat/009-ui-cleanup-login`). Resolv
   (`home/home.ts` `admin` signal). The topbar home link label is `NIVaM`.
 - On `/podklady/:pos/:round/:category` the links ("Odovzdanie dokumentov →", "← späť na
   termínovník") moved above the `Aktuálny stav` h2, matching the link position on the documents
-  submission page (`/documents/...`: back link right after the context, before its h2).
+  submission page (`/documents/...`: back link right after the context, before its h2). Same on
+  `/podklady/:pos/:round` (links before the table).
+- Both podklady pages now show a pos-info block: `h2` = resolved `{pos.name}`, followed by a
+  bullet list `<li><b>{key}</b>: {value}</li>` with Slovak keys matching the original wording:
+  `ročník` (pos.volume, e.g. "76."), `kolo` (round name), `školský rok` (school year via
+  `schoolYearLabel(yyOf())`), `kategória` (round page: all categories of the round; category page:
+  the category, plus `termín` when present) — pure helper `posInfoItems()` in
+  `podklady-view.ts` (+specs). The old "Kolo / Kategória / Termín" paragraphs on the category
+  page were replaced by this list.
 
 ## Requests / decisions (user, 2026-12-30)
 
