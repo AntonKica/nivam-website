@@ -20,12 +20,12 @@ describe('auth-bar template (docs/009)', () => {
     expect(template).toContain('Neprihlásený');
     expect(template).toContain('routerLink="/login"');
   });
-  it('shows the admin link only for admins', () => {
-    expect(template).toContain('isAdmin(m.roles)');
-    expect(template).toContain('/admin/user-management');
-  });
-  it('always shows the home link to / (docs/009 (b))', () => {
+  it('always shows the NIVaM home link to / (docs/009 (b))', () => {
     expect(template).toContain('routerLink="/"');
+    expect(template).toContain('>NIVaM</a>');
+  });
+  it('no longer carries the admin link (moved to the home page, docs/009)', () => {
+    expect(template).not.toContain('/admin/user-management');
   });
 });
 

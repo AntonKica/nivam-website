@@ -4,4 +4,7 @@
   <li><a routerLink="/terminovnik">Termínovník</a></li>
   <li><a routerLink="/timeline">Prehľad kôl</a></li>
   <li><a routerLink="/account">Konto</a></li>
+  @if (admin()) {
+    <li><a routerLink="/admin/user-management">Správa používateľov</a></li>
+  }
 </ul>

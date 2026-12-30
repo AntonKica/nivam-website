@@ -11,7 +11,7 @@ import { firstValueFrom } from 'rxjs';
 import { filter } from 'rxjs/operators';
 import type { MeResponse } from './api.models';
 import { ApiService } from './api.service';
-import { isAdmin, roleText, typeLabel } from './pure';
+import { roleText, typeLabel } from './pure';
 
 @Component({
   selector: 'app-auth-bar',
@@ -25,7 +25,6 @@ export class AuthBar {
   protected readonly me = signal<MeResponse | null>(null);
   protected readonly typeLabel = typeLabel;
   protected readonly roleText = roleText;
-  protected readonly isAdmin = isAdmin;
 
   constructor() {
     void this.load();

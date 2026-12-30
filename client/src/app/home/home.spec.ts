@@ -18,4 +18,9 @@ describe('home page template (docs/009)', () => {
     expect(template).toContain('routerLink="/timeline"');
     expect(template).toContain('routerLink="/account"');
   });
+  it('shows the admin link only for admins (moved here from the auth bar)', () => {
+    expect(template).toContain('@if (admin())');
+    expect(template).toContain('routerLink="/admin/user-management"');
+    expect(template).toContain('Správa používateľov');
+  });
 });

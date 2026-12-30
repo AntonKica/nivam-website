@@ -1,12 +1,9 @@
 <div class="topbar">
-  <a routerLink="/" class="home">nivam</a>
+  <a routerLink="/" class="home">NIVaM</a>
   @if (me(); as m) {
     <span>
       Prihlásený: <b>{{ m.username }}</b> (<a routerLink="/account">konto</a> -
       <a routerLink="/logout">odhlásiť sa</a> | {{ typeLabel(m.type) }} | {{ roleText(m.roles) }})
-      @if (isAdmin(m.roles)) {
-        <a routerLink="/admin/user-management">Správa používateľov</a>
-      }
     </span>
   } @else {
     <span>Neprihlásený (<a routerLink="/login">prihlásiť sa</a>)</span>

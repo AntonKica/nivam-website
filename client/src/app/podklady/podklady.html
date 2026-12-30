@@ -27,6 +27,10 @@
         Termín: <span>{{ d.termin }}</span>
       </p>
     }
+    <p>
+      <a [routerLink]="['/documents', pos, round, category]">Odovzdanie dokumentov →</a>
+    </p>
+    <p><a routerLink="/terminovnik">← späť na termínovník</a></p>
     <h2>Aktuálny stav</h2>
     @if (info(); as i) {
       <div>
@@ -43,9 +47,5 @@
     } @else {
       <p>Zatiaľ žiadne údaje.</p>
     }
-    <p>
-      <a [routerLink]="['/documents', pos, round, category]">Odovzdanie dokumentov →</a>
-    </p>
-    <p><a routerLink="/terminovnik">← späť na termínovník</a></p>
   </div>
 }
