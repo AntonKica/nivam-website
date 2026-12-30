@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select u.id, u.username, u.state, u.type as user_type, cr.username as \"created_by?\" from app_user u left join app_user cr on cr.id = u.created_by where u.state <> 'removed' order by u.username",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 1,
+        "name": "username",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "state",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "user_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "created_by?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "ca6266711a3c93fcea4c895e2c5287ad30d43dbe7c0d43c6bbb2dc27b7a337d8"
+}

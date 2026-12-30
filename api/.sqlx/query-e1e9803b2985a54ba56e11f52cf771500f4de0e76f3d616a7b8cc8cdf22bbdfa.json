@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select state from app_user where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "state",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e1e9803b2985a54ba56e11f52cf771500f4de0e76f3d616a7b8cc8cdf22bbdfa"
+}

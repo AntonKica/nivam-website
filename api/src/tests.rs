@@ -65,7 +65,7 @@ async fn seed(pool: &PgPool) {
         .unwrap()
         .to_string();
     let admin_id = sqlx::query_scalar!(
-        "insert into app_user (username, password_hash) values ('admin', $1) returning id",
+        "insert into app_user (username, password_hash, state, type) values ('admin', $1, 'active', 'admin') returning id",
         hash
     )
     .fetch_one(pool)
@@ -99,6 +99,12 @@ fn test_app_with_cors(pool: PgPool, cors_origins: Vec<HeaderValue>) -> (Router, 
 
 fn get(uri: &str) -> Request<Body> {
     Request::builder().uri(uri).body(Body::empty()).unwrap()
+}
+
+fn get_cookie(uri: &str, cookie: &str) -> Request<Body> {
+    let mut r = get(uri);
+    r.headers_mut().insert("cookie", cookie.parse().unwrap());
+    r
 }
 
 fn post_json(uri: &str, body: Value, cookie: Option<&str>) -> Request<Body> {
@@ -155,7 +161,7 @@ async fn login_cookie_as(app: &Router, username: &str) -> String {
         .to_string()
 }
 
-/// Insert a user with TEST_PASSWORD and return its id.
+/// Insert an active user with TEST_PASSWORD and return its id.
 async fn add_user(pool: &PgPool, username: &str) -> i32 {
     let salt = SaltString::generate(&mut OsRng);
     let hash = Argon2::default()
@@ -163,7 +169,7 @@ async fn add_user(pool: &PgPool, username: &str) -> i32 {
         .unwrap()
         .to_string();
     sqlx::query_scalar!(
-        "insert into app_user (username, password_hash) values ($1, $2) returning id",
+        "insert into app_user (username, password_hash, state) values ($1, $2, 'active') returning id",
         username,
         hash
     )
@@ -197,6 +203,17 @@ async fn grant_category(pool: &PgPool, user_id: i32, pos_code: &str, category_co
     .execute(pool)
     .await
     .unwrap();
+}
+
+fn put_json(uri: &str, body: Value, cookie: Option<&str>) -> Request<Body> {
+    let mut b = Request::builder()
+        .method("PUT")
+        .uri(uri)
+        .header("content-type", "application/json");
+    if let Some(c) = cookie {
+        b = b.header("cookie", c);
+    }
+    b.body(Body::from(body.to_string())).unwrap()
 }
 
 fn delete_json(uri: &str, body: Value, cookie: Option<&str>) -> Request<Body> {
@@ -388,7 +405,13 @@ async fn auth_flow(pool: PgPool) {
     })
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(json, json!({"username": "admin"}));
+    assert_eq!(json["username"], "admin");
+    // /api/me now also carries the user type and role assignments (client admin route guard)
+    assert_eq!(json["type"], "admin");
+    assert_eq!(
+        json["roles"],
+        json!([{ "role": "administrator", "pos_code": "" }])
+    );
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -739,6 +762,21 @@ async fn writes_require_auth(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(json["code"], "unauthorized");
+    // user-management writes are admin routes: anonymous -> 401
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            "/api/users",
+            json!({"username": "x", "type": "competition_official"}),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(json["code"], "unauthorized");
+    let (status, _, json) = call(&app, get("/api/users")).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(json["code"], "unauthorized");
 }
 
 /// The administrator can submit, delete and update round-info.
@@ -936,4 +974,792 @@ async fn role_revoked_immediately(pool: PgPool) {
     let (status, _, json) = call(&app, multipart_submit(SUBMIT_META, "b.pdf", b"x", &cookie)).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(json["code"], "forbidden");
+}
+
+/// Every /api/users route is admin-only (docs/007-user-mgmt): non-admin -> 403, anon -> 401.
+#[sqlx::test(migrations = "./migrations")]
+async fn users_routes_admin_only(pool: PgPool) {
+    seed(&pool).await;
+    let (app, _dir) = test_app(pool.clone());
+    let chairman = add_user(&pool, "veduci").await;
+    grant_role(&pool, chairman, "chairman", "mo").await;
+    let chair_cookie = login_cookie_as(&app, "veduci").await;
+    let admin_cookie = login_cookie(&app).await;
+
+    for req in [
+        get_cookie("/api/users", &chair_cookie),
+        post_json(
+            "/api/users",
+            json!({"username": "x", "type": "competition_official"}),
+            Some(&chair_cookie),
+        ),
+        put_json(
+            "/api/pos/mo/role-mapping",
+            json!({"chairman": null, "leaders": []}),
+            Some(&chair_cookie),
+        ),
+        post_json(
+            "/api/users/1/activation-token",
+            json!({}),
+            Some(&chair_cookie),
+        ),
+        post_json("/api/users/1/disable", json!({}), Some(&chair_cookie)),
+        post_json("/api/users/1/reactivate", json!({}), Some(&chair_cookie)),
+        post_json("/api/users/1/reset", json!({}), Some(&chair_cookie)),
+        post_json("/api/users/1/remove", json!({}), Some(&chair_cookie)),
+    ] {
+        let (status, _, json) = call(&app, req).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "non-admin should get 403");
+        assert_eq!(json["code"], "forbidden");
+    }
+    let (status, _, _) = call(&app, post_json("/api/users/1/disable", json!({}), None)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // admin list contains the seeded admin with its administrator role
+    let (status, _, json) = call(&app, get_cookie("/api/users", &admin_cookie)).await;
+    assert_eq!(status, StatusCode::OK);
+    let admin_row = json
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["username"] == "admin")
+        .unwrap()
+        .clone();
+    assert_eq!(admin_row["state"], "active");
+    assert_eq!(admin_row["type"], "admin");
+    assert_eq!(admin_row["created_by"], Value::Null);
+    assert_eq!(
+        admin_row["roles"],
+        json!([{ "role": "administrator", "pos_code": "", "categories": [] }])
+    );
+}
+
+/// Create-user validation (docs/007): POST takes {username, type} only — roles are assigned
+/// separately via the bulk PUT /api/pos/{pos}/role-mapping. 201 initial, 409 duplicate,
+/// 422 bad input, 403 type='admin'; mapping: 403 admin-type user, 404 unknown user, 422.
+#[sqlx::test(migrations = "./migrations")]
+async fn user_create_validation(pool: PgPool) {
+    seed(&pool).await;
+    let (app, _dir) = test_app(pool);
+    let cookie = login_cookie(&app).await;
+
+    let create = |username: &str| {
+        post_json(
+            "/api/users",
+            json!({"username": username, "type": "competition_official"}),
+            Some(&cookie),
+        )
+    };
+    let put_mo = |body: Value| put_json("/api/pos/mo/role-mapping", body, Some(&cookie));
+    let roles_of = |json: &Value, uid: i32| {
+        json.as_array()
+            .unwrap()
+            .iter()
+            .find(|u| u["id"].as_i64().unwrap() as i32 == uid)
+            .unwrap()["roles"]
+            .clone()
+    };
+
+    // happy path: 201, state initial, type competition_official, no roles yet, created_by admin
+    let (status, _, json) = call(&app, create("veduci.mo")).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(json["state"], "initial");
+    assert_eq!(json["type"], "competition_official");
+    assert_eq!(json["created_by"], "admin");
+    assert_eq!(json["roles"], json!([]));
+    let uid = json["id"].as_i64().unwrap() as i32;
+
+    // roles are assigned via the bulk mapping: chairman of mo -> 200
+    let (status, _, json) = call(&app, put_mo(json!({"chairman": uid, "leaders": []}))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["chairman"]["id"], json!(uid));
+    let (_, _, json) = call(&app, get_cookie("/api/users", &cookie)).await;
+    assert_eq!(
+        roles_of(&json, uid),
+        json!([{ "role": "chairman", "pos_code": "mo", "categories": [] }])
+    );
+
+    // duplicate username -> 409
+    let (status, _, json) = call(&app, create("veduci.mo")).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(json["code"], "conflict");
+    // bad usernames -> 422
+    let too_long = "a".repeat(65);
+    for bad in ["ab", "UPPER", "has space", too_long.as_str()] {
+        let (status, _, json) = call(&app, create(bad)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "username {bad}");
+        assert_eq!(json["code"], "validation_failed");
+    }
+    // type='admin' via the API -> 403 (administrator is seed-only)
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            "/api/users",
+            json!({"username": "xadmin", "type": "admin"}),
+            Some(&cookie),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(json["code"], "forbidden");
+
+    // admin-type user in the mapping -> 403 (only competition_official users hold pos roles)
+    let (_, _, json) = call(&app, get_cookie("/api/users", &cookie)).await;
+    let admin_id = json
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["username"] == "admin")
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap() as i32;
+    let (status, _, json) = call(&app, put_mo(json!({"chairman": admin_id, "leaders": []}))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(json["code"], "forbidden");
+    // unknown user id in the mapping -> 404
+    let (status, _, json) = call(&app, put_mo(json!({"chairman": 9999, "leaders": []}))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(json["code"], "not_found");
+    // author_leader with unknown category -> 422
+    let (status, _, _) = call(
+        &app,
+        put_mo(json!({"chairman": null, "leaders": [{"user_id": uid, "categories": ["Z"]}]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    // duplicate leader user_id in the payload -> 422
+    let (status, _, _) = call(
+        &app,
+        put_mo(
+            json!({"chairman": null, "leaders": [{"user_id": uid, "categories": ["A"]}, {"user_id": uid, "categories": ["A"]}]}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    // replace semantics: mapping without chairman -> uid becomes author_leader mo A only
+    let (status, _, _) = call(
+        &app,
+        put_mo(json!({"chairman": null, "leaders": [{"user_id": uid, "categories": ["A"]}]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, _, json) = call(&app, get_cookie("/api/users", &cookie)).await;
+    assert_eq!(
+        roles_of(&json, uid),
+        json!([{ "role": "author_leader", "pos_code": "mo", "categories": ["A"] }])
+    );
+}
+
+/// Category overlap between two author_leaders of one pos inside the SAME bulk payload ->
+/// 409. Replace semantics: re-PUTting the current mapping is fine (old pos rows are replaced
+/// first, so there is no self-conflict); a category held by another user is simply taken over.
+#[sqlx::test(migrations = "./migrations")]
+async fn author_leader_category_overlap_409(pool: PgPool) {
+    seed(&pool).await;
+    sqlx::query!("insert into pos_category (pos_code, category_code, category_code_document) values ('mo','B','B')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (app, _dir) = test_app(pool);
+    let cookie = login_cookie(&app).await;
+    let mk = |u: &str| {
+        post_json(
+            "/api/users",
+            json!({"username": u, "type": "competition_official"}),
+            Some(&cookie),
+        )
+    };
+    let put_mo = |body: Value| put_json("/api/pos/mo/role-mapping", body, Some(&cookie));
+
+    let (status, _, json) = call(&app, mk("leader.a")).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let a_id = json["id"].as_i64().unwrap() as i32;
+    let (status, _, _) = call(
+        &app,
+        put_mo(json!({"chairman": null, "leaders": [{"user_id": a_id, "categories": ["A"]}]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, json) = call(&app, mk("leader.b")).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let b_id = json["id"].as_i64().unwrap() as i32;
+    // in-payload overlap (both claim A) -> 409
+    let (status, _, json) = call(
+        &app,
+        put_mo(
+            json!({"chairman": null, "leaders": [{"user_id": a_id, "categories": ["A"]}, {"user_id": b_id, "categories": ["A"]}]}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(json["code"], "conflict");
+    // disjoint categories -> 200
+    let (status, _, _) = call(
+        &app,
+        put_mo(
+            json!({"chairman": null, "leaders": [{"user_id": a_id, "categories": ["A"]}, {"user_id": b_id, "categories": ["B"]}]}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    // re-PUT the same mapping (self) -> 200, replace semantics, no conflict
+    let (status, _, _) = call(
+        &app,
+        put_mo(
+            json!({"chairman": null, "leaders": [{"user_id": a_id, "categories": ["A"]}, {"user_id": b_id, "categories": ["B"]}]}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    // replace with only b leading B: a loses the mo role entirely (not in the payload)
+    let (status, _, _) = call(
+        &app,
+        put_mo(json!({"chairman": null, "leaders": [{"user_id": b_id, "categories": ["B"]}]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, json) = call(&app, get_cookie("/api/users", &cookie)).await;
+    assert_eq!(status, StatusCode::OK);
+    let roles_of = |uid: i32| {
+        json.as_array()
+            .unwrap()
+            .iter()
+            .find(|u| u["id"].as_i64().unwrap() as i32 == uid)
+            .unwrap()["roles"]
+            .clone()
+    };
+    assert_eq!(roles_of(a_id), json!([]));
+    assert_eq!(
+        roles_of(b_id),
+        json!([{ "role": "author_leader", "pos_code": "mo", "categories": ["B"] }])
+    );
+}
+
+/// Per-pos bulk mapping: PUT /api/pos/{pos}/role-mapping is the ONLY writer of pos-scoped
+/// roles; it replaces the whole pos mapping in one transaction (RFC 9110 PUT replace semantics
+/// on the mapping resource; one chairman per pos via DB unique index). 401/403/404/409/422
+/// matrix, incl. 403 when an admin-type user is referenced.
+#[sqlx::test(migrations = "./migrations")]
+async fn pos_role_mapping_bulk(pool: PgPool) {
+    seed(&pool).await;
+    sqlx::query!("insert into pos (code, human_code, name, abbrev, volume, activity_code) values ('fo','FO','Fyzikálna olympiáda','F',67,null)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query!("insert into pos_category (pos_code, category_code, category_code_document) values ('mo','B','B'), ('fo','X','X')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (app, _dir) = test_app(pool.clone());
+    let admin = login_cookie(&app).await;
+    let u1 = add_user(&pool, "leader1").await;
+    let u2 = add_user(&pool, "leader2").await;
+    let u3 = add_user(&pool, "other").await;
+    let nonadmin = login_cookie_as(&app, "leader1").await;
+
+    let put = |pos: &str, body: Value| {
+        put_json(&format!("/api/pos/{pos}/role-mapping"), body, Some(&admin))
+    };
+
+    // anon -> 401, non-admin -> 403
+    let (status, _, _) = call(
+        &app,
+        put_json(
+            "/api/pos/mo/role-mapping",
+            json!({"chairman": null, "leaders": []}),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _, json) = call(
+        &app,
+        put_json(
+            "/api/pos/mo/role-mapping",
+            json!({"chairman": null, "leaders": []}),
+            Some(&nonadmin),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(json["code"], "forbidden");
+    // unknown pos -> 404
+    let (status, _, _) = call(&app, put("xx", json!({"chairman": null, "leaders": []}))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // unknown user id -> 404
+    let (status, _, _) = call(&app, put("mo", json!({"chairman": 9999, "leaders": []}))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // happy path: chairman u1, leaders u2 [A], u3 [B]
+    let (status, _, json) = call(
+        &app,
+        put(
+            "mo",
+            json!({"chairman": u1, "leaders": [{"user_id": u2, "categories": ["A"]}, {"user_id": u3, "categories": ["B"]}]}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["pos_code"], "mo");
+    assert_eq!(json["chairman"]["id"], json!(u1));
+    assert_eq!(json["leaders"].as_array().unwrap().len(), 2);
+    let (status, _, json) = call(&app, get_cookie("/api/users", &admin)).await;
+    assert_eq!(status, StatusCode::OK);
+    let roles_of = |uid: i32| {
+        json.as_array()
+            .unwrap()
+            .iter()
+            .find(|u| u["id"].as_i64().unwrap() as i32 == uid)
+            .unwrap()["roles"]
+            .clone()
+    };
+    assert_eq!(
+        roles_of(u1),
+        json!([{ "role": "chairman", "pos_code": "mo", "categories": [] }])
+    );
+    assert_eq!(
+        roles_of(u2),
+        json!([{ "role": "author_leader", "pos_code": "mo", "categories": ["A"] }])
+    );
+
+    // admin-type user referenced in the mapping -> 403 (chairman and leader positions)
+    let admin_id: i32 = sqlx::query_scalar!("select id from app_user where username = 'admin'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (status, _, json) = call(
+        &app,
+        put("fo", json!({"chairman": admin_id, "leaders": []})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(json["code"], "forbidden");
+    let (status, _, json) = call(
+        &app,
+        put(
+            "fo",
+            json!({"chairman": null, "leaders": [{"user_id": admin_id, "categories": ["X"]}]}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(json["code"], "forbidden");
+
+    // replace semantics: new mapping without u3 -> u3 loses the mo role entirely
+    let (status, _, _) = call(
+        &app,
+        put(
+            "mo",
+            json!({"chairman": u1, "leaders": [{"user_id": u2, "categories": ["A"]}]}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, _, json) = call(&app, get_cookie("/api/users", &admin)).await;
+    let roles_of = |uid: i32| {
+        json.as_array()
+            .unwrap()
+            .iter()
+            .find(|u| u["id"].as_i64().unwrap() as i32 == uid)
+            .unwrap()["roles"]
+            .clone()
+    };
+    assert_eq!(roles_of(u3), json!([]));
+
+    // u3 can now lead fo (one pos per role); the fo PUT must not touch mo rows (u1 stays chairman)
+    let (status, _, _) = call(
+        &app,
+        put(
+            "fo",
+            json!({"chairman": null, "leaders": [{"user_id": u3, "categories": ["X"]}]}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, _, json) = call(&app, get_cookie("/api/users", &admin)).await;
+    let roles_of = |uid: i32| {
+        json.as_array()
+            .unwrap()
+            .iter()
+            .find(|u| u["id"].as_i64().unwrap() as i32 == uid)
+            .unwrap()["roles"]
+            .clone()
+    };
+    assert_eq!(
+        roles_of(u3),
+        json!([{ "role": "author_leader", "pos_code": "fo", "categories": ["X"] }])
+    );
+    assert_eq!(
+        roles_of(u1),
+        json!([{ "role": "chairman", "pos_code": "mo", "categories": [] }])
+    );
+
+    // category overlap within the payload -> 409
+    let (status, _, json) = call(
+        &app,
+        put(
+            "mo",
+            json!({"chairman": null, "leaders": [{"user_id": u2, "categories": ["A"]}, {"user_id": u1, "categories": ["A"]}]}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(json["code"], "conflict");
+    // unknown category for the pos -> 422
+    let (status, _, _) = call(
+        &app,
+        put(
+            "mo",
+            json!({"chairman": null, "leaders": [{"user_id": u2, "categories": ["Z"]}]}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    // u1 already chairs mo; making him chairman of fo -> 409
+    let (status, _, json) = call(&app, put("fo", json!({"chairman": u1, "leaders": []}))).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(json["code"], "conflict");
+    // failed PUTs above changed nothing: u2 still leads mo A
+    let (status, _, json) = call(&app, get_cookie("/api/users", &admin)).await;
+    assert_eq!(status, StatusCode::OK);
+    let u2row = json
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["id"].as_i64().unwrap() as i32 == u2)
+        .unwrap();
+    assert_eq!(
+        u2row["roles"],
+        json!([{ "role": "author_leader", "pos_code": "mo", "categories": ["A"] }])
+    );
+}
+
+/// Full lifecycle (docs/007 flows 1-4): create -> token -> activate -> login -> disable
+/// (session dies) -> reactivate -> reset -> token for disabled -> remove (hidden, 404).
+#[sqlx::test(migrations = "./migrations")]
+async fn user_lifecycle_and_activation(pool: PgPool) {
+    seed(&pool).await;
+    let (app, _dir) = test_app(pool.clone());
+    let admin = login_cookie(&app).await;
+
+    // 1. admin creates the user ({username, type} only), then assigns roles via PUT
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            "/api/users",
+            json!({"username": "novak", "type": "competition_official"}),
+            Some(&admin),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(json["type"], "competition_official");
+    let uid = json["id"].as_i64().unwrap() as i32;
+    let (status, _, json) = call(
+        &app,
+        put_json(
+            "/api/pos/mo/role-mapping",
+            json!({"chairman": uid, "leaders": []}),
+            Some(&admin),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["chairman"]["id"], json!(uid));
+    // initial user cannot log in (no password, not active) -> 401
+    let (status, _, _) = call(
+        &app,
+        post_json(
+            "/api/login",
+            json!({"username": "novak", "password_hash": "whatever123"}),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // 2. admin issues an activation token
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            &format!("/api/users/{uid}/activation-token"),
+            json!({}),
+            Some(&admin),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let token = json["activation_token"].as_str().unwrap().to_string();
+    // token on an active user -> 409 (checked later after activation)
+
+    // anon GET token -> username; unknown token -> 404 (not 401)
+    let (status, _, json) = call(&app, get(&format!("/api/activation/{token}"))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["username"], "novak");
+    let (status, _, json) = call(
+        &app,
+        get("/api/activation/00000000-0000-0000-0000-000000000000"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(json["code"], "not_found");
+
+    // 3. anon activation: short password -> 422; good -> 201; reuse -> 409; GET used -> 404
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            &format!("/api/activation/{token}"),
+            json!({"password": "short"}),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(json["code"], "validation_failed");
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            &format!("/api/activation/{token}"),
+            json!({"password": "novak-heslo-1"}),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(json["username"], "novak");
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            &format!("/api/activation/{token}"),
+            json!({"password": "druhe-heslo-2"}),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(json["code"], "conflict");
+    let (status, _, _) = call(&app, get(&format!("/api/activation/{token}"))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // token on now-active user -> 409
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            &format!("/api/users/{uid}/activation-token"),
+            json!({}),
+            Some(&admin),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(json["code"], "conflict");
+
+    // 4. active user can log in and hold a session (activation password, not TEST_PASSWORD)
+    let (status, headers, _) = call(
+        &app,
+        post_json(
+            "/api/login",
+            json!({"username": "novak", "password_hash": "novak-heslo-1"}),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let user_cookie = headers
+        .get("set-cookie")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string();
+    let (status, _, _) = call(&app, get_cookie("/api/me", &user_cookie)).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // disable -> session dies on next request, login blocked
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            &format!("/api/users/{uid}/disable"),
+            json!({}),
+            Some(&admin),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["state"], "disabled");
+    let (status, _, _) = call(&app, get_cookie("/api/me", &user_cookie)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _, _) = call(
+        &app,
+        post_json(
+            "/api/login",
+            json!({"username": "novak", "password_hash": "novak-heslo-1"}),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // invalid transition: disable again -> 409
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            &format!("/api/users/{uid}/disable"),
+            json!({}),
+            Some(&admin),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(json["code"], "conflict");
+
+    // reactivate -> active again
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            &format!("/api/users/{uid}/reactivate"),
+            json!({}),
+            Some(&admin),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["state"], "active");
+    let (status, _, _) = call(
+        &app,
+        post_json(
+            "/api/login",
+            json!({"username": "novak", "password_hash": "novak-heslo-1"}),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // disable, then reset -> roles stripped, still disabled; fresh token allowed for disabled
+    call(
+        &app,
+        post_json(
+            &format!("/api/users/{uid}/disable"),
+            json!({}),
+            Some(&admin),
+        ),
+    )
+    .await;
+    let (status, _, json) = call(
+        &app,
+        post_json(&format!("/api/users/{uid}/reset"), json!({}), Some(&admin)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["state"], "disabled");
+    assert_eq!(json["roles"], json!([]));
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            &format!("/api/users/{uid}/activation-token"),
+            json!({}),
+            Some(&admin),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let token2 = json["activation_token"].as_str().unwrap().to_string();
+    assert_ne!(token, token2);
+    // issuing the token moved the user to pending_activation; disable (allowed) before remove
+    let (status, _, _) = call(
+        &app,
+        post_json(
+            &format!("/api/users/{uid}/disable"),
+            json!({}),
+            Some(&admin),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // remove -> 200, hidden from list, all further actions 404
+    let (status, _, json) = call(
+        &app,
+        post_json(&format!("/api/users/{uid}/remove"), json!({}), Some(&admin)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["state"], "removed");
+    let (status, _, json) = call(&app, get_cookie("/api/users", &admin)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(json
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|u| u["username"] != "novak"));
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            &format!("/api/users/{uid}/disable"),
+            json!({}),
+            Some(&admin),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(json["code"], "not_found");
+    // unknown id -> 404
+    let (status, _, _) = call(
+        &app,
+        post_json("/api/users/9999/remove", json!({}), Some(&admin)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // activation with the removed user's token -> 404
+    let (status, _, _) = call(&app, get(&format!("/api/activation/{token2}"))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// Expired activation token -> 404 on both GET and POST (indistinguishable from unknown).
+#[sqlx::test(migrations = "./migrations")]
+async fn activation_token_expired_404(pool: PgPool) {
+    seed(&pool).await;
+    let (app, _dir) = test_app(pool.clone());
+    let admin = login_cookie(&app).await;
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            "/api/users",
+            json!({"username": "stary", "type": "competition_official"}),
+            Some(&admin),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let uid = json["id"].as_i64().unwrap() as i32;
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            &format!("/api/users/{uid}/activation-token"),
+            json!({}),
+            Some(&admin),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let token = json["activation_token"].as_str().unwrap().to_string();
+    sqlx::query!("update app_user_activation set expires_on = now() at time zone 'UTC' - interval '1 day' where user_id = $1", uid)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, _, json) = call(&app, get(&format!("/api/activation/{token}"))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(json["code"], "not_found");
+    let (status, _, json) = call(
+        &app,
+        post_json(
+            &format!("/api/activation/{token}"),
+            json!({"password": "nejake-heslo-1"}),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(json["code"], "not_found");
 }

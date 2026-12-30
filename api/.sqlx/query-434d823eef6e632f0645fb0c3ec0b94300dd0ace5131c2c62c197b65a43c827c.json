@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into app_user_role_category (user_id, role_code, pos_code, category_code) values ($1, 'author_leader', $2, $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "434d823eef6e632f0645fb0c3ec0b94300dd0ace5131c2c62c197b65a43c827c"
+}

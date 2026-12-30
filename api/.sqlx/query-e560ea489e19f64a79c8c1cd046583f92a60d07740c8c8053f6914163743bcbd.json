@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into app_user_role (user_id, role_code, pos_code) values ($1, 'administrator', '')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e560ea489e19f64a79c8c1cd046583f92a60d07740c8c8053f6914163743bcbd"
+}

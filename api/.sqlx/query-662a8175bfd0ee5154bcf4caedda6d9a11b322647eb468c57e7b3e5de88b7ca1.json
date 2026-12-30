@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into pos_category (pos_code, category_code, category_code_document) values ('mo','B','B')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "662a8175bfd0ee5154bcf4caedda6d9a11b322647eb468c57e7b3e5de88b7ca1"
+}

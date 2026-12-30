@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into round_category_submission_info (pos_code, round_code, category_code, received_on, updated_on, distributed_on) values ('mo','dk','A','2026-11-20'::date,'2026-11-20 10:30:00'::timestamp,null)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "adae9df93196b7442004c19a265d993c6c1e486fefc22a15b0308179950ee272"
+}

@@ -48,7 +48,7 @@ pub async fn login(
     ApiJson(payload): ApiJson<LoginRequest>,
 ) -> Result<(SignedCookieJar, Json<LoginResponse>), ApiError> {
     let row = sqlx::query!(
-        "select id, password_hash from app_user where username = $1",
+        "select id, password_hash as \"password_hash?\", state from app_user where username = $1",
         &payload.username
     )
     .fetch_optional(&state.pool)
@@ -60,8 +60,19 @@ pub async fn login(
         ApiError::unauthorized()
     })?;
 
-    let parsed = PasswordHash::new(&row.password_hash)
-        .map_err(|_| ApiError::internal("invalid stored password hash"))?;
+    // Only 'active' users may log in (docs/007-user-mgmt); anything else is a plain
+    // 401 so the state is not leaked. Users in 'initial' have no password_hash yet.
+    if UserState::from_code(&row.state) != Some(UserState::Active) {
+        tracing::warn!(username = %payload.username, state = %row.state, "login failed: user not active");
+        return Err(ApiError::unauthorized());
+    }
+    let Some(hash) = row.password_hash else {
+        tracing::warn!(username = %payload.username, "login failed: no password set");
+        return Err(ApiError::unauthorized());
+    };
+
+    let parsed =
+        PasswordHash::new(&hash).map_err(|_| ApiError::internal("invalid stored password hash"))?;
     if Argon2::default()
         .verify_password(payload.password_hash.as_bytes(), &parsed)
         .is_err()
@@ -115,7 +126,7 @@ pub enum Role {
 }
 
 impl Role {
-    fn from_code(code: &str) -> Option<Self> {
+    pub fn from_code(code: &str) -> Option<Self> {
         match code {
             "administrator" => Some(Role::Administrator),
             "chairman" => Some(Role::Chairman),
@@ -123,10 +134,81 @@ impl Role {
             _ => None,
         }
     }
+
+    pub fn as_code(&self) -> &'static str {
+        match self {
+            Role::Administrator => "administrator",
+            Role::Chairman => "chairman",
+            Role::AuthorLeader => "author_leader",
+        }
+    }
+}
+
+/// User lifecycle state (docs/007-user-mgmt), stored as `state` text with CHECK in
+/// `app_user` (migration 0005). Same pattern as `Role`: hardcoded enum, no PG enum type.
+/// Only `Active` users may log in or hold a session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum UserState {
+    Initial,
+    PendingActivation,
+    Active,
+    Disabled,
+    Removed,
+}
+
+impl UserState {
+    pub fn from_code(code: &str) -> Option<Self> {
+        match code {
+            "initial" => Some(UserState::Initial),
+            "pending_activation" => Some(UserState::PendingActivation),
+            "active" => Some(UserState::Active),
+            "disabled" => Some(UserState::Disabled),
+            "removed" => Some(UserState::Removed),
+            _ => None,
+        }
+    }
+
+    pub fn as_code(&self) -> &'static str {
+        match self {
+            UserState::Initial => "initial",
+            UserState::PendingActivation => "pending_activation",
+            UserState::Active => "active",
+            UserState::Disabled => "disabled",
+            UserState::Removed => "removed",
+        }
+    }
+}
+
+/// Creation context of an `app_user` (docs/007-user-mgmt), stored as `type` text with CHECK in
+/// `app_user` (migration 0005); wire field is `type`. `Admin` is seed-only (manual SQL) — the
+/// API only ever creates `competition_official` users. Extensible (e.g. a future 'secretary').
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum UserType {
+    Admin,
+    CompetitionOfficial,
+}
+
+impl UserType {
+    pub fn from_code(code: &str) -> Option<Self> {
+        match code {
+            "admin" => Some(UserType::Admin),
+            "competition_official" => Some(UserType::CompetitionOfficial),
+            _ => None,
+        }
+    }
+
+    pub fn as_code(&self) -> &'static str {
+        match self {
+            UserType::Admin => "admin",
+            UserType::CompetitionOfficial => "competition_official",
+        }
+    }
 }
 
 /// One row of `app_user_role`: a role with its pos scope (`''` = global, administrator).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, utoipa::ToSchema)]
 pub struct RoleAssignment {
     pub role: Role,
     /// `''` = global scope (administrator); otherwise a pos code.
@@ -139,6 +221,8 @@ pub struct RoleAssignment {
 pub struct AppUser {
     pub id: i32,
     pub username: String,
+    /// Creation context (`admin` / `competition_official`); seed-only for admin.
+    pub user_type: UserType,
     pub last_logged_in: Option<NaiveDateTime>,
     pub roles: Vec<RoleAssignment>,
     /// `(pos_code, category_code)` pairs the user leads (rows of `app_user_role_category`);
@@ -174,15 +258,32 @@ impl AppUser {
     }
 }
 
-/// Load the user row + role assignments; 401 if the user no longer exists.
+/// Guard for admin-only routes (ADR-004): 403 unless the user has the administrator role.
+pub fn require_admin(auth: &AppUser) -> Result<(), ApiError> {
+    if auth.is_admin() {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden(
+            "only administrator may access this resource",
+        ))
+    }
+}
+
+/// Load the user row + role assignments; 401 if the user no longer exists or is not
+/// `active` (docs/007-user-mgmt: disable/remove kills existing sessions on the next request).
 async fn resolve_app_user(id: i32, pool: &PgPool) -> Result<AppUser, ApiError> {
     let user = sqlx::query!(
-        "select username, last_logged_in from app_user where id = $1",
+        "select username, last_logged_in, state, type as user_type from app_user where id = $1",
         id
     )
     .fetch_optional(pool)
     .await?
     .ok_or_else(ApiError::unauthorized)?;
+    if UserState::from_code(&user.state) != Some(UserState::Active) {
+        return Err(ApiError::unauthorized());
+    }
+    let user_type = UserType::from_code(&user.user_type)
+        .ok_or_else(|| ApiError::internal("unknown type in app_user"))?;
     let role_rows = sqlx::query!(
         "select role_code, pos_code from app_user_role where user_id = $1 order by role_code, pos_code",
         id
@@ -211,6 +312,7 @@ async fn resolve_app_user(id: i32, pool: &PgPool) -> Result<AppUser, ApiError> {
     Ok(AppUser {
         id,
         username: user.username,
+        user_type,
         last_logged_in: user.last_logged_in,
         roles,
         leader_categories,
@@ -265,6 +367,11 @@ where
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct MeResponse {
     username: String,
+    /// Creation context of the user; client route guards check `admin`.
+    #[serde(rename = "type")]
+    user_type: UserType,
+    /// Role assignments of the logged-in user (client route guards check `administrator`).
+    roles: Vec<RoleAssignment>,
 }
 
 #[utoipa::path(
@@ -279,5 +386,7 @@ pub struct MeResponse {
 pub async fn me(auth: AppUser) -> Result<Json<MeResponse>, ApiError> {
     Ok(Json(MeResponse {
         username: auth.username,
+        user_type: auth.user_type,
+        roles: auth.roles,
     }))
 }

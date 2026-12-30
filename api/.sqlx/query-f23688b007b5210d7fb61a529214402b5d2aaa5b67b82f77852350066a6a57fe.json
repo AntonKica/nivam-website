@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into pos_round_category (pos_code, round_code, category_code, starts_on, ends_on, is_do, has_mtz) values ('fo','dk','A','2026-12-01'::date,null,false,false)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "f23688b007b5210d7fb61a529214402b5d2aaa5b67b82f77852350066a6a57fe"
+}

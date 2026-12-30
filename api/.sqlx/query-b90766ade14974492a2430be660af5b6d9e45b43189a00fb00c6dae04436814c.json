@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from app_user_role where pos_code = $1 and role_code in ('chairman', 'author_leader')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b90766ade14974492a2430be660af5b6d9e45b43189a00fb00c6dae04436814c"
+}

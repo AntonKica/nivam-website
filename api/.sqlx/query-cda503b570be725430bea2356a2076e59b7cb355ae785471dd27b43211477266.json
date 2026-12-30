@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select u.username from app_user_activation a join app_user u on u.id = a.user_id where a.activation_token = $1 and not a.activated and a.expires_on > now() at time zone 'UTC'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "username",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "cda503b570be725430bea2356a2076e59b7cb355ae785471dd27b43211477266"
+}

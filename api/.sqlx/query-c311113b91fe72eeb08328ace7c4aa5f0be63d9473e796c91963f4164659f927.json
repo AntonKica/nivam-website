@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update app_user_activation set expires_on = now() at time zone 'UTC' - interval '1 day' where user_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c311113b91fe72eeb08328ace7c4aa5f0be63d9473e796c91963f4164659f927"
+}

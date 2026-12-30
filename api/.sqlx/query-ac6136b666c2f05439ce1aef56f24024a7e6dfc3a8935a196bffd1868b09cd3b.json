@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update app_user set state = 'pending_activation' where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ac6136b666c2f05439ce1aef56f24024a7e6dfc3a8935a196bffd1868b09cd3b"
+}

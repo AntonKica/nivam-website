@@ -1,17 +1,12 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id, password_hash from app_user where username = $1",
+  "query": "insert into app_user (username, password_hash, state, type) values ('admin', $1, 'active', 'admin') returning id",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
         "name": "id",
         "type_info": "Int4"
-      },
-      {
-        "ordinal": 1,
-        "name": "password_hash",
-        "type_info": "Text"
       }
     ],
     "parameters": {
@@ -20,9 +15,8 @@
       ]
     },
     "nullable": [
-      false,
       false
     ]
   },
-  "hash": "f2a4b52a158270b2a2d88409dc4e37d8d5bdb6070cd9cbc3f959a672a0548b18"
+  "hash": "24572227b578ac1e17a78f91c5e8fa7bdba4964bd83ee3fa4587f2451aa38d6d"
 }

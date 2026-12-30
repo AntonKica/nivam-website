@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update app_user set password_hash = $1, state = 'active' where id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "76942f3b4b42e61efab83d9561c39475ccf0217b8ec989baf6a16201c454138c"
+}

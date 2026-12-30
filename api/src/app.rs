@@ -2,7 +2,7 @@ use axum::{
     extract::{DefaultBodyLimit, FromRef, State},
     http::{header, HeaderValue, Method},
     response::Json,
-    routing::{get, post},
+    routing::{get, post, put},
     Router,
 };
 use axum_extra::extract::cookie::Key;
@@ -20,6 +20,7 @@ use crate::podklady::podklady;
 use crate::round_info::{round_info_get, round_info_list, round_info_update};
 use crate::terminovnik::terminovnik;
 use crate::timeline::timeline;
+use crate::users;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -108,7 +109,17 @@ pub async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse
         crate::round_info::round_info_get,
         crate::round_info::round_info_update,
         crate::round_info::round_info_list,
-        crate::timeline::timeline
+        crate::timeline::timeline,
+        crate::users::list_users,
+        crate::users::create_user,
+        crate::users::update_pos_role_mapping,
+        crate::users::activation_token,
+        crate::users::disable_user,
+        crate::users::reactivate_user,
+        crate::users::reset_user,
+        crate::users::remove_user,
+        crate::users::activation_get,
+        crate::users::activation_post
     ),
     components(schemas(
         HealthResponse,
@@ -127,7 +138,22 @@ pub async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse
         crate::round_info::RoundInfoResponse,
         crate::round_info::RoundInfoUpdate,
         crate::round_info::RoundInfoRow,
-        crate::timeline::TimelineEntry
+        crate::timeline::TimelineEntry,
+        crate::auth::Role,
+        crate::auth::RoleAssignment,
+        crate::auth::UserState,
+        crate::auth::UserType,
+        crate::users::UserRow,
+        crate::users::RoleAssignmentResponse,
+        crate::users::CreateUserRequest,
+        crate::users::PosRoleMappingRequest,
+        crate::users::PosRoleMappingResponse,
+        crate::users::LeaderEntryRequest,
+        crate::users::LeaderEntryResponse,
+        crate::users::UserRef,
+        crate::users::ActivationTokenResponse,
+        crate::users::ActivationInfo,
+        crate::users::ActivateRequest
     ))
 )]
 pub struct ApiDoc;
@@ -162,6 +188,26 @@ pub fn build_app(state: AppState) -> Router {
             post(round_info_update),
         )
         .route("/api/timeline", get(timeline))
+        .route(
+            "/api/users",
+            get(users::list_users).post(users::create_user),
+        )
+        .route(
+            "/api/pos/{pos}/role-mapping",
+            put(users::update_pos_role_mapping),
+        )
+        .route(
+            "/api/users/{id}/activation-token",
+            post(users::activation_token),
+        )
+        .route("/api/users/{id}/disable", post(users::disable_user))
+        .route("/api/users/{id}/reactivate", post(users::reactivate_user))
+        .route("/api/users/{id}/reset", post(users::reset_user))
+        .route("/api/users/{id}/remove", post(users::remove_user))
+        .route(
+            "/api/activation/{token}",
+            get(users::activation_get).post(users::activation_post),
+        )
         .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))
         .layer(cors_layer(&state.cors_origins))
         .layer(axum::middleware::from_fn_with_state(

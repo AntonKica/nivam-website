@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select a.user_id, u.username, a.activated, a.expires_on from app_user_activation a join app_user u on u.id = a.user_id where a.activation_token = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 1,
+        "name": "username",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "activated",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "expires_on",
+        "type_info": "Timestamp"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "985e8aea48d206a591bab16e47732ce78d70f7bdf0bdec8b6d480fbba8a54050"
+}

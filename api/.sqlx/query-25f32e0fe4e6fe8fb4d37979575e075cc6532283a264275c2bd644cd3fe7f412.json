@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into pos (code, human_code, name, abbrev, volume, activity_code) values ('fo','FO','Fyzikálna olympiáda','F',76,null)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "25f32e0fe4e6fe8fb4d37979575e075cc6532283a264275c2bd644cd3fe7f412"
+}
