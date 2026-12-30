@@ -26,6 +26,19 @@ history + `docs/adr/` (ADR-001/002/003/004) + `docs/architecture.md`.
     the API is the single authoritative validator (no duplicated semantic rules).
   - Deferred, separate feature: user contacts (mail/phone/address) — schema + import,
     read-only in-app, data owned externally.
+- **UI cleanup and user login page** (after CSV import) — one feature resolving:
+  - (a) user shall see their current location on a page (e.g. breadcrumb / context in
+    the header: pos → round → category);
+  - (b) user shall reasonably navigate back within a page (to a parent page);
+  - (c) when not logged in, user shall be redirected to a login page;
+  - (d) a dedicated login page shall be created (today login happens via the per-page
+    auth bar, `client/src/app/documents/auth-bar.*`; no `/login` route exists in
+    `client/src/app/app.routes.ts`);
+  - (e) user shall at all times see their login status with limited info (e.g. a
+    chairman sees "Predseda BiO") and a logout button;
+  - (f) a dedicated account page shall be created enabling the user to change their
+    password (password change was explicitly out of scope for 007,
+    `docs/007-user-mgmt/`).
 - **i18n (client-side resolution)**: localized text is resolved in the Angular client
   (message catalog keyed by locale, Slovak default); the server stays locale-neutral —
   error `code`s instead of prose (ADR-003), ISO dates instead of sk-SK-formatted
