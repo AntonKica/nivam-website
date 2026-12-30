@@ -10,6 +10,7 @@ import type {
   ActivationInfo,
   ActivationTokenResponse,
   CodeNameRow,
+  ChangePasswordRequest,
   CreateUserRequest,
   CreatedUserResponse,
   DocumentDelete,
@@ -60,6 +61,11 @@ export class ApiService {
 
   me(): Observable<MeResponse> {
     return this.http.get<MeResponse>('/api/me');
+  }
+
+  /** Change the logged-in user's password (docs/009): 204; all sessions invalidated server-side. */
+  changePassword(req: ChangePasswordRequest): Observable<void> {
+    return this.http.post<void>('/api/me/password', req);
   }
 
   terminovnik(): Observable<TerminovnikResponse> {

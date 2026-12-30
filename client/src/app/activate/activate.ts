@@ -3,16 +3,15 @@
 // bar is shown for login. Route: /activate/:token.
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Title } from '@angular/platform-browser';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, apiErrorMessage } from '../core/api.service';
-import { AuthBar } from '../documents/auth-bar';
 import { activationFormError } from './activate-view';
 
 @Component({
   selector: 'app-activate',
-  imports: [FormsModule, AuthBar],
+  imports: [FormsModule, RouterLink],
   templateUrl: './activate.html',
 })
 export class Activate {

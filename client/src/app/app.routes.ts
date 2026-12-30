@@ -1,8 +1,12 @@
 import { Routes } from '@angular/router';
+import { Account } from './account/account';
 import { Activate } from './activate/activate';
 import { RoleMapping } from './admin/role-mapping/role-mapping';
 import { UserManagement } from './admin/user-management/user-management';
+import { Login } from './login/login';
+import { Logout } from './logout/logout';
 import { adminGuard } from './core/admin.guard';
+import { authGuard } from './core/auth.guard';
 import { DocumentsRound } from './documents/documents-round';
 import { Documents } from './documents/documents';
 import { PodkladyRound } from './podklady/podklady-round';
@@ -26,4 +30,8 @@ export const routes: Routes = [
     canActivate: [adminGuard],
   },
   { path: 'activate/:token', component: Activate },
+  // docs/009: dedicated login/logout/account pages; auth bar is global (app.html)
+  { path: 'login', component: Login },
+  { path: 'logout', component: Logout },
+  { path: 'account', component: Account, canActivate: [authGuard] },
 ];

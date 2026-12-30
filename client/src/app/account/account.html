@@ -1,0 +1,45 @@
+<h1>Konto</h1>
+@if (me(); as m) {
+  <p>
+    Prihlásený ako: <b>{{ m.username }}</b>
+  </p>
+}
+<h2>Zmena hesla</h2>
+<p><i>Po úspešnej zmene hesla budete odhlásení.</i></p>
+<form (ngSubmit)="submit()">
+  <p>
+    <input
+      [(ngModel)]="oldPassword"
+      name="oldPassword"
+      type="password"
+      placeholder="Pôvodné heslo"
+      autocomplete="current-password"
+      required
+    />
+  </p>
+  <p>
+    <input
+      [(ngModel)]="newPassword"
+      name="newPassword"
+      type="password"
+      placeholder="Nové heslo"
+      autocomplete="new-password"
+      required
+    />
+  </p>
+  <p>
+    <input
+      [(ngModel)]="confirm"
+      name="confirm"
+      type="password"
+      placeholder="Nové heslo znova"
+      autocomplete="new-password"
+      required
+    />
+  </p>
+  <button type="submit" [disabled]="busy()">Zmeniť heslo</button>
+  @if (error()) {
+    <span class="error">{{ error() }}</span>
+  }
+</form>
+<p><a routerLink="/">← späť na termínovník</a></p>

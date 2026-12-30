@@ -1,0 +1,12 @@
+/* Global auth bar (docs/009): rendered once in app.html above the router outlet. */
+.topbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+  font-size: 11pt;
+}
+.topbar a {
+  margin-left: 4px;
+}

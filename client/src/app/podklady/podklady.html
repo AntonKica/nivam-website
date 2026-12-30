@@ -7,6 +7,15 @@
 @if (data(); as d) {
   <div>
     <h1>{{ d.title }}</h1>
+    <p class="crumbs">
+      @for (c of crumbs; track c.label; let last = $last) {
+        @if (!last) {
+          <a [routerLink]="c.link">{{ c.label }}</a> /
+        } @else {
+          <span>{{ c.label }}</span>
+        }
+      }
+    </p>
     <p>
       Kolo: <span>{{ d.round_label }}</span>
     </p>

@@ -1,9 +1,10 @@
 import { Component, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { AuthBar } from './core/auth-bar';
 import { CLIENT_BUILD } from './core/version';
 
 @Component({
-  imports: [RouterOutlet],
+  imports: [RouterOutlet, AuthBar],
   selector: 'app-root',
   styleUrl: './app.css',
   templateUrl: './app.html',

@@ -45,3 +45,9 @@ tr.pos td {
 .error {
   color: #b00;
 }
+/* Breadcrumb line under the h1 on podklady/documents pages (docs/009 (a)). */
+.crumbs {
+  font-size: 10pt;
+  color: #555;
+  margin: 4px 0 12px;
+}

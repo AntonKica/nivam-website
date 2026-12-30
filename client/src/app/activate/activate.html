@@ -37,7 +37,7 @@
 }
 @if (phase() === 'done') {
   <p>
-    Účet <b>{{ username() }}</b> bol aktivovaný. Prihláste sa:
+    Účet <b>{{ username() }}</b> bol aktivovaný.
+    <a routerLink="/login">Prihláste sa →</a>
   </p>
-  <app-auth-bar />
 }

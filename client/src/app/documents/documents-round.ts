@@ -11,6 +11,7 @@ import { catchError } from 'rxjs/operators';
 import { ApiService, apiErrorMessage } from '../core/api.service';
 import type { CodeNameRow, DocumentRow, PosCategoryRow, PosRow } from '../core/api.models';
 import {
+  breadcrumb,
   buildFilenameRx,
   nameFromAttrs,
   submittedGroups,
@@ -18,7 +19,7 @@ import {
   yyOf,
   type ValidateResult,
 } from '../core/pure';
-import { AuthBar } from './auth-bar';
+
 import {
   ctxInfoText,
   entryGroups,
@@ -33,7 +34,7 @@ export type CategorizedRow = DocumentRow & { category_code: string };
 
 @Component({
   selector: 'app-documents-round',
-  imports: [FormsModule, RouterLink, AuthBar],
+  imports: [FormsModule, RouterLink],
   templateUrl: './documents-round.html',
   styleUrl: './documents.css',
 })
@@ -44,6 +45,8 @@ export class DocumentsRound {
 
   protected readonly pos = this.route.snapshot.paramMap.get('pos') ?? '';
   protected readonly round = this.route.snapshot.paramMap.get('round') ?? '';
+  /** Breadcrumb under the h1 (docs/009 (a)); documents pages show the podklady context. */
+  protected readonly crumbs = breadcrumb(this.pos, this.round, null);
   protected readonly yy = yyOf();
 
   protected readonly posInfo = signal<PosRow | null>(null);

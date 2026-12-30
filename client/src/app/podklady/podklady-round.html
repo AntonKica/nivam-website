@@ -7,6 +7,15 @@
 @if (!loading() && !error()) {
   <div>
     <h1>{{ heading() }}</h1>
+    <p class="crumbs">
+      @for (c of crumbs; track c.label; let last = $last) {
+        @if (!last) {
+          <a [routerLink]="c.link">{{ c.label }}</a> /
+        } @else {
+          <span>{{ c.label }}</span>
+        }
+      }
+    </p>
     <table>
       <thead>
         <tr>

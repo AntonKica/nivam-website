@@ -37,6 +37,15 @@ export interface RoleAssignment {
   role: RoleCode;
   /** `''` = global scope (administrator). */
   pos_code: string;
+  /** Led categories under this role (author_leader only; `[]` otherwise) — docs/009 auth bar. */
+  categories: string[];
+}
+
+/** Body of POST /api/me/password (docs/009 (f)). 204 on success → all sessions invalidated. */
+export interface ChangePasswordRequest {
+  old_password: string;
+  new_password: string;
+  confirm_new_password: string;
 }
 
 /** User lifecycle state (migration 0005, api/src/auth.rs::UserState). */

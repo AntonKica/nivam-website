@@ -1,0 +1,26 @@
+<h1>Prihlásenie</h1>
+<form (ngSubmit)="submit()">
+  <p>
+    <input
+      [(ngModel)]="username"
+      name="username"
+      placeholder="Meno"
+      autocomplete="username"
+      required
+    />
+  </p>
+  <p>
+    <input
+      [(ngModel)]="password"
+      name="password"
+      type="password"
+      placeholder="Heslo"
+      autocomplete="current-password"
+      required
+    />
+  </p>
+  <button type="submit" [disabled]="busy()">Prihlásiť sa</button>
+  @if (error()) {
+    <span class="error">{{ error() }}</span>
+  }
+</form>

@@ -1,8 +1,16 @@
-<app-auth-bar />
 <h1>Odovzdávanie dokumentov</h1>
+<p class="crumbs">
+  @for (c of crumbs; track c.label; let last = $last) {
+    @if (!last) {
+      <a [routerLink]="c.link">{{ c.label }}</a> /
+    } @else {
+      <span>{{ c.label }}</span>
+    }
+  }
+</p>
 <p>{{ ctxInfo() }}</p>
 <p>
-  <button [routerLink]="['/podklady', pos, round]">← späť na kolo</button>
+  <a [routerLink]="['/podklady', pos, round]">← späť na kolo</a>
 </p>
 
 <h2>Zoznam odovzdaných dokumentov</h2>

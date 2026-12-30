@@ -409,6 +409,77 @@ export function isAdmin(roles: { role: string }[]): boolean {
   return roles.some((r) => r.role === 'administrator');
 }
 
+// --- auth-bar labels, redirects, breadcrumbs (docs/009) ---
+
+/** Label for the `app_user.type` shown in the auth bar: `admin` stays, the rest is Slovak. */
+export function typeLabel(type: string): string {
+  return type === 'admin' ? 'admin' : 'odborný garant';
+}
+
+/** One role assignment → auth-bar label, e.g. `administrátor`, `predseda mo`, `autor mo (A, B)`. */
+export function roleLabel(r: { role: string; pos_code: string; categories: string[] }): string {
+  switch (r.role) {
+    case 'administrator':
+      return 'administrátor';
+    case 'chairman':
+      return `predseda ${r.pos_code}`;
+    case 'author_leader': {
+      const cats = r.categories.length > 0 ? ` (${r.categories.join(', ')})` : '';
+      return `autor ${r.pos_code}${cats}`;
+    }
+    default:
+      return r.role;
+  }
+}
+
+/** All role assignments of a /api/me response → one auth-bar string. */
+export function roleText(
+  roles: { role: string; pos_code: string; categories: string[] }[],
+): string {
+  return roles.map(roleLabel).join(', ');
+}
+
+/**
+ * Redirect target after login: only local absolute paths (`/…`, not `//host`) are
+ * honored, anything else falls back to `/` (avoids open redirects and guard loops).
+ */
+export function safeRedirect(url: string | null | undefined): string {
+  if (url && url.startsWith('/') && !url.startsWith('//')) return url;
+  return '/';
+}
+
+export interface Crumb {
+  label: string;
+  link: string[];
+}
+
+/**
+ * Breadcrumb for a pos/round(/category) page (docs/009 (a)): `termínovník / {pos} /
+ * {round}. kolo / {category}`. Links point at the podklady routes (the location context),
+ * also from the documents pages.
+ */
+export function breadcrumb(pos: string, round: string, category: string | null): Crumb[] {
+  const crumbs: Crumb[] = [
+    { label: 'termínovník', link: ['/terminovnik'] },
+    { label: pos, link: ['/podklady', pos, round] },
+    { label: `${round}. kolo`, link: ['/podklady', pos, round] },
+  ];
+  if (category !== null) {
+    crumbs.push({ label: category, link: ['/podklady', pos, round, category] });
+  }
+  return crumbs;
+}
+
+/**
+ * Client-side check of the change-password form (docs/009 (f)): new password must
+ * match the confirmation and be non-empty; returns the Slovak error or null.
+ */
+export function changePasswordFormError(newPassword: string, confirm: string): string | null {
+  if (newPassword.length === 0) return 'Nové heslo nesmie byť prázdne.';
+  if (newPassword !== confirm) return 'Nové heslo a potvrdenie sa nezhodujú.';
+  return null;
+}
+
 // --- CSV parsing (docs/008-csv-import) ---
 // Dialect (decided 2026-12-30): comma-delimited, RFC 4180 quoting ("" escape), UTF-8 with
 // optional BOM, \n or \r\n line endings. Used by both admin csv imports.

@@ -8,6 +8,7 @@ import { firstValueFrom, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { ApiService, apiErrorMessage } from '../core/api.service';
 import type { PodkladyResponse, RoundInfo } from '../core/api.models';
+import { breadcrumb } from '../core/pure';
 import { orDash } from './podklady-view';
 
 @Component({
@@ -24,6 +25,8 @@ export class Podklady {
   protected readonly pos = this.route.snapshot.paramMap.get('pos') ?? '';
   protected readonly round = this.route.snapshot.paramMap.get('round') ?? '';
   protected readonly category = this.route.snapshot.paramMap.get('category') ?? '';
+  /** Breadcrumb under the h1 (docs/009 (a)). */
+  protected readonly crumbs = breadcrumb(this.pos, this.round, this.category);
 
   protected readonly loading = signal(true);
   protected readonly error = signal('');

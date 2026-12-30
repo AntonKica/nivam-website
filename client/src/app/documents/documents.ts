@@ -16,6 +16,7 @@ import type {
   RoundInfo,
 } from '../core/api.models';
 import {
+  breadcrumb,
   buildFilenameRx,
   nameFromAttrs,
   toIso,
@@ -23,7 +24,6 @@ import {
   yyOf,
   type ValidateResult,
 } from '../core/pure';
-import { AuthBar } from './auth-bar';
 import {
   ctxInfoText,
   stageFiles,
@@ -34,7 +34,7 @@ import {
 
 @Component({
   selector: 'app-documents',
-  imports: [FormsModule, RouterLink, AuthBar],
+  imports: [FormsModule, RouterLink],
   templateUrl: './documents.html',
   styleUrl: './documents.css',
 })
@@ -46,6 +46,8 @@ export class Documents {
   protected readonly pos = this.route.snapshot.paramMap.get('pos') ?? '';
   protected readonly round = this.route.snapshot.paramMap.get('round') ?? '';
   protected readonly category = this.route.snapshot.paramMap.get('category') ?? '';
+  /** Breadcrumb under the h1 (docs/009 (a)). */
+  protected readonly crumbs = breadcrumb(this.pos, this.round, this.category);
   protected readonly yy = yyOf();
 
   protected readonly posInfo = signal<PosRow | null>(null);

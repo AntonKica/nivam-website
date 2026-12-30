@@ -23,6 +23,12 @@ import {
   validateUsername,
   validatePassword,
   isAdmin,
+  typeLabel,
+  roleLabel,
+  roleText,
+  safeRedirect,
+  breadcrumb,
+  changePasswordFormError,
   parseCsvRows,
   parseCsv,
   type CategoryDoc,
@@ -504,6 +510,70 @@ describe('isAdmin', () => {
     expect(isAdmin([{ role: 'administrator', pos_code: '' }])).toBe(true);
     expect(isAdmin([{ role: 'chairman', pos_code: 'mo' }])).toBe(false);
     expect(isAdmin([])).toBe(false);
+  });
+});
+
+// --- docs/009: auth-bar labels, redirects, breadcrumbs, change-password form ---
+
+describe('typeLabel (docs/009)', () => {
+  it('maps user types to display labels', () => {
+    expect(typeLabel('admin')).toBe('admin');
+    expect(typeLabel('competition_official')).toBe('odborný garant');
+  });
+});
+
+describe('roleLabel / roleText (docs/009)', () => {
+  it('labels each role with pos and categories', () => {
+    expect(roleLabel({ role: 'administrator', pos_code: '', categories: [] })).toBe(
+      'administrátor',
+    );
+    expect(roleLabel({ role: 'chairman', pos_code: 'mo', categories: [] })).toBe('predseda mo');
+    expect(roleLabel({ role: 'author_leader', pos_code: 'mo', categories: ['A', 'B'] })).toBe(
+      'autor mo (A, B)',
+    );
+    expect(roleLabel({ role: 'author_leader', pos_code: 'mo', categories: [] })).toBe('autor mo');
+  });
+  it('joins multiple roles', () => {
+    expect(
+      roleText([
+        { role: 'administrator', pos_code: '', categories: [] },
+        { role: 'chairman', pos_code: 'mo', categories: [] },
+      ]),
+    ).toBe('administrátor, predseda mo');
+  });
+});
+
+describe('safeRedirect (docs/009)', () => {
+  it('accepts local absolute paths only', () => {
+    expect(safeRedirect('/admin/user-management')).toBe('/admin/user-management');
+    expect(safeRedirect('//evil.example')).toBe('/');
+    expect(safeRedirect('https://evil.example')).toBe('/');
+    expect(safeRedirect('relative')).toBe('/');
+    expect(safeRedirect(null)).toBe('/');
+    expect(safeRedirect(undefined)).toBe('/');
+  });
+});
+
+describe('breadcrumb (docs/009)', () => {
+  it('builds termínovník / pos / round / category with podklady links', () => {
+    expect(breadcrumb('mo', 'dk', 'A')).toEqual([
+      { label: 'termínovník', link: ['/terminovnik'] },
+      { label: 'mo', link: ['/podklady', 'mo', 'dk'] },
+      { label: 'dk. kolo', link: ['/podklady', 'mo', 'dk'] },
+      { label: 'A', link: ['/podklady', 'mo', 'dk', 'A'] },
+    ]);
+  });
+  it('omits the category segment for round pages', () => {
+    const c = breadcrumb('mo', 'dk', null);
+    expect(c.map((x) => x.label)).toEqual(['termínovník', 'mo', 'dk. kolo']);
+  });
+});
+
+describe('changePasswordFormError (docs/009)', () => {
+  it('requires non-empty new password matching the confirmation', () => {
+    expect(changePasswordFormError('', '')).not.toBeNull();
+    expect(changePasswordFormError('newsecret1', 'other')).not.toBeNull();
+    expect(changePasswordFormError('newsecret1', 'newsecret1')).toBeNull();
   });
 });
 
