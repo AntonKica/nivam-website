@@ -25,7 +25,9 @@ history + `docs/adr/` (ADR-001/002/003/004) + `docs/architecture.md`.
   - (e) the administrator shall be notified via a suitable client page when there is an
     issue with the mail client.
   - ADR when implemented (provider, secret storage for the API key, rate limits).
-- **UI cleanup and user login page** — **implemented** (docs/009-ui-cleanup-login/): global
+- **UI cleanup and user login page** — **implemented** (docs/009-ui-cleanup-login/): home
+  page at `/` with the app heading + page links and a global `nivam` back-to-`/` link in the
+  topbar; global
   auth bar in the root shell (`client/src/app/core/auth-bar.*` in `app.html`), dedicated
   `/login` / `/logout` / `/account` routes, guards redirect to `/login?redirect=…`,
   breadcrumbs + uniform back links on podklady/documents pages, `POST /api/me/password`

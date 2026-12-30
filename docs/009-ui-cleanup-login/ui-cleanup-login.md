@@ -18,7 +18,18 @@ Status: **implemented** (2026-12-30, branch `feat/009-ui-cleanup-login`). Resolv
 - Breadcrumb: the `{pos}` and `{round}. kolo` segments both link to `/podklady/:pos/:round`
   (there is no pos-level page); the last segment is plain text.
 - API tests: 30/30 (`me_includes_role_categories`, `change_password_invalidates_sessions`);
-  client: 128/128 vitest, build + prettier clean.
+  client: 135/135 vitest, build + prettier clean.
+
+## Addition (user, 2026-12-30): home page + back-to-root link
+
+- (a) Route `''` now serves a new top page `client/src/app/home/` (terminovník moved to
+  `/terminovnik` only): h1 "Správa súťažných podkladov predmetových olympiád a súťaží v
+  školskom roku {schoolYear}" (dynamic `schoolYearLabel(yyOf())` — moved from
+  `terminovnik-view.ts` to `core/pure.ts` — renders "2026/2027" today), under h2
+  "Dostupné stránky" a list linking `/terminovnik`, `/timeline`, `/account`.
+- (b) Every page has a link back to `/`: the global topbar carries a `nivam` home link at the
+  left edge (`core/auth-bar.html`, `.home` in `auth-bar.css`) — one shell element covers all
+  pages. The `/account` back link now correctly points to `/terminovnik` (was `/`).
 
 ## Requests / decisions (user, 2026-12-30)
 
