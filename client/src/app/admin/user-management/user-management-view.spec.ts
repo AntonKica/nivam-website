@@ -1,27 +1,34 @@
-// Tests for user-management-view.ts (docs/007-user-mgmt).
+// Tests for user-management-view.ts (docs/007-user-mgmt, docs/008-csv-import).
 import { describe, it, expect } from 'vitest';
-import type { PosRoleMappingRequest, UserRow } from '../../core/api.models';
+import type { RoleMappingRequest, UserRow } from '../../core/api.models';
 import {
+  ROLE_MAPPING_CSV_HEADER,
+  USER_CSV_HEADER,
   appendLeader,
   assignableUsers,
   categoriesOfPos,
   chairmanIdOf,
   draftLeads,
+  entryFromUsers,
+  entryOf,
   leaderCategoriesOf,
   leadsCategory,
   nextAppendableUser,
-  posMappingFromUsers,
+  parseRoleMappingCsv,
+  parseUserCsv,
   removeLeaderAt,
-  usernameOf,
-  withLeaderUser,
+  roleMappingFromUsers,
   roleSummary,
   stateLabel,
   typeLabel,
   userActions,
+  usernameOf,
   withChairman,
   withoutChairman,
   withLeaderCategory,
+  withLeaderUser,
   withoutLeaderCategory,
+  validateUserRows,
 } from './user-management-view';
 
 const user = (over: Partial<UserRow>): UserRow => ({
@@ -67,7 +74,7 @@ describe('stateLabel / typeLabel / roleSummary', () => {
   });
 });
 
-describe('pos role mapping helpers', () => {
+describe('whole role mapping helpers (PUT /api/role-mapping)', () => {
   const users = [
     user({
       id: 1,
@@ -99,45 +106,102 @@ describe('pos role mapping helpers', () => {
     expect(leadsCategory(users, 'mo', 3, 'B')).toBe(false);
   });
 
-  it('posMappingFromUsers builds the full replace payload for one pos only', () => {
-    expect(posMappingFromUsers(users, 'mo')).toEqual({
+  it('entryFromUsers / roleMappingFromUsers build the whole-mapping payload for ALL poses', () => {
+    expect(entryFromUsers(users, 'mo')).toEqual({
+      pos_code: 'mo',
       chairman: 2,
       leaders: [{ user_id: 3, categories: ['A'] }],
     });
-    expect(posMappingFromUsers(users, 'fo')).toEqual({
-      chairman: null,
-      leaders: [{ user_id: 3, categories: ['X'] }],
+    expect(roleMappingFromUsers(users, [{ code: 'mo' }, { code: 'fo' }])).toEqual({
+      poses: [
+        { pos_code: 'mo', chairman: 2, leaders: [{ user_id: 3, categories: ['A'] }] },
+        { pos_code: 'fo', chairman: null, leaders: [{ user_id: 3, categories: ['X'] }] },
+      ],
     });
   });
 
-  it('draftLeads reads the staged draft', () => {
-    const req: PosRoleMappingRequest = {
-      chairman: 2,
-      leaders: [{ user_id: 3, categories: ['A'] }],
-    };
-    expect(draftLeads(req, 3, 'A')).toBe(true);
-    expect(draftLeads(req, 3, 'B')).toBe(false);
-    expect(draftLeads(req, 2, 'A')).toBe(false);
+  it('entryOf returns an empty entry for a pos missing from the draft', () => {
+    const draft: RoleMappingRequest = { poses: [] };
+    expect(entryOf(draft, 'mo')).toEqual({ pos_code: 'mo', chairman: null, leaders: [] });
   });
 
-  it('withChairman / withoutChairman swap only the chairman', () => {
-    const base = posMappingFromUsers(users, 'mo');
-    expect(withChairman(base, 3)).toEqual({ chairman: 3, leaders: base.leaders });
-    expect(withoutChairman(base)).toEqual({ chairman: null, leaders: base.leaders });
+  it('draftLeads reads the staged draft per pos', () => {
+    const draft = roleMappingFromUsers(users, [{ code: 'mo' }, { code: 'fo' }]);
+    expect(draftLeads(draft, 'mo', 3, 'A')).toBe(true);
+    expect(draftLeads(draft, 'mo', 3, 'B')).toBe(false);
+    expect(draftLeads(draft, 'fo', 3, 'X')).toBe(true);
+    expect(draftLeads(draft, 'fo', 3, 'A')).toBe(false);
   });
 
-  it('withLeaderCategory adds a category, creating the entry when missing', () => {
-    const base: PosRoleMappingRequest = {
-      chairman: null,
-      leaders: [{ user_id: 3, categories: ['A'] }],
+  it('withChairman / withoutChairman swap only that pos chairman, other poses untouched', () => {
+    const base = roleMappingFromUsers(users, [{ code: 'mo' }, { code: 'fo' }]);
+    const changed = withChairman(base, 'mo', 3);
+    expect(entryOf(changed, 'mo').chairman).toBe(3);
+    expect(entryOf(changed, 'fo')).toEqual(entryOf(base, 'fo'));
+    expect(entryOf(withoutChairman(base, 'mo'), 'mo').chairman).toBeNull();
+  });
+
+  it('withLeaderCategory adds a category per pos, creating the entry when missing', () => {
+    const base: RoleMappingRequest = {
+      poses: [{ pos_code: 'mo', chairman: null, leaders: [{ user_id: 3, categories: ['A'] }] }],
     };
-    expect(withLeaderCategory(base, 3, 'B').leaders).toEqual([
+    expect(entryOf(withLeaderCategory(base, 'mo', 3, 'B'), 'mo').leaders).toEqual([
       { user_id: 3, categories: ['A', 'B'] },
     ]);
-    expect(withLeaderCategory(base, 3, 'A').leaders).toEqual([{ user_id: 3, categories: ['A'] }]);
-    expect(withLeaderCategory(base, 2, 'C').leaders).toEqual([
+    expect(entryOf(withLeaderCategory(base, 'mo', 3, 'A'), 'mo').leaders).toEqual([
       { user_id: 3, categories: ['A'] },
+    ]);
+    const otherPos = withLeaderCategory(base, 'fo', 2, 'X');
+    expect(entryOf(otherPos, 'fo').leaders).toEqual([{ user_id: 2, categories: ['X'] }]);
+    expect(entryOf(otherPos, 'mo').leaders).toEqual([{ user_id: 3, categories: ['A'] }]);
+  });
+
+  it('withoutLeaderCategory removes a category and drops empty entries', () => {
+    const base: RoleMappingRequest = {
+      poses: [
+        {
+          pos_code: 'mo',
+          chairman: null,
+          leaders: [
+            { user_id: 3, categories: ['A', 'B'] },
+            { user_id: 2, categories: ['C'] },
+          ],
+        },
+      ],
+    };
+    expect(entryOf(withoutLeaderCategory(base, 'mo', 3, 'A'), 'mo').leaders).toEqual([
+      { user_id: 3, categories: ['B'] },
       { user_id: 2, categories: ['C'] },
+    ]);
+    expect(entryOf(withoutLeaderCategory(base, 'mo', 2, 'C'), 'mo').leaders).toEqual([
+      { user_id: 3, categories: ['A', 'B'] },
+    ]);
+  });
+
+  it('withLeaderUser / removeLeaderAt / appendLeader edit rows by index within the pos', () => {
+    const base: RoleMappingRequest = {
+      poses: [
+        {
+          pos_code: 'mo',
+          chairman: 2,
+          leaders: [
+            { user_id: 3, categories: ['A'] },
+            { user_id: 2, categories: ['B'] },
+          ],
+        },
+      ],
+    };
+    expect(entryOf(withLeaderUser(base, 'mo', 0, 9), 'mo').leaders).toEqual([
+      { user_id: 9, categories: ['A'] },
+      { user_id: 2, categories: ['B'] },
+    ]);
+    expect(entryOf(removeLeaderAt(base, 'mo', 0), 'mo').leaders).toEqual([
+      { user_id: 2, categories: ['B'] },
+    ]);
+    expect(entryOf(appendLeader(base, 'mo', 9), 'mo').leaders).toEqual([
+      { user_id: 3, categories: ['A'] },
+      { user_id: 2, categories: ['B'] },
+      { user_id: 9, categories: [] },
     ]);
   });
 
@@ -148,59 +212,20 @@ describe('pos role mapping helpers', () => {
     expect(usernameOf(users, 99)).toBe('#99');
   });
 
-  it('withLeaderUser / removeLeaderAt / appendLeader edit rows by index', () => {
-    const base: PosRoleMappingRequest = {
-      chairman: 2,
-      leaders: [
-        { user_id: 3, categories: ['A'] },
-        { user_id: 2, categories: ['B'] },
-      ],
-    };
-    expect(withLeaderUser(base, 0, 9).leaders).toEqual([
-      { user_id: 9, categories: ['A'] },
-      { user_id: 2, categories: ['B'] },
-    ]);
-    expect(removeLeaderAt(base, 0).leaders).toEqual([{ user_id: 2, categories: ['B'] }]);
-    expect(appendLeader(base, 9).leaders).toEqual([
-      { user_id: 3, categories: ['A'] },
-      { user_id: 2, categories: ['B'] },
-      { user_id: 9, categories: [] },
-    ]);
-  });
-
-  it('nextAppendableUser picks the first assignable user not already leading', () => {
+  it('nextAppendableUser picks the first assignable user not claimed by ANY pos', () => {
     const withAdmin = [...users, user({ id: 9, username: 'boss', type: 'admin' })];
-    const req: PosRoleMappingRequest = {
-      chairman: null,
-      leaders: [{ user_id: 1, categories: ['A'] }],
+    const draft: RoleMappingRequest = {
+      poses: [{ pos_code: 'mo', chairman: 1, leaders: [] }],
     };
-    expect(nextAppendableUser(req, withAdmin)?.id).toBe(2); // 9 is admin-type, skipped
-    const full: PosRoleMappingRequest = {
-      chairman: null,
-      leaders: [
-        { user_id: 1, categories: ['A'] },
-        { user_id: 2, categories: ['B'] },
-        { user_id: 3, categories: ['C'] },
+    // 1 is claimed as chairman, 9 is admin-type (skipped) → 2
+    expect(nextAppendableUser(draft, withAdmin)?.id).toBe(2);
+    const full: RoleMappingRequest = {
+      poses: [
+        { pos_code: 'mo', chairman: 1, leaders: [{ user_id: 2, categories: ['A'] }] },
+        { pos_code: 'fo', chairman: null, leaders: [{ user_id: 3, categories: ['X'] }] },
       ],
     };
     expect(nextAppendableUser(full, withAdmin)).toBeNull();
-  });
-
-  it('withoutLeaderCategory removes a category and drops empty entries', () => {
-    const base: PosRoleMappingRequest = {
-      chairman: null,
-      leaders: [
-        { user_id: 3, categories: ['A', 'B'] },
-        { user_id: 2, categories: ['C'] },
-      ],
-    };
-    expect(withoutLeaderCategory(base, 3, 'A').leaders).toEqual([
-      { user_id: 3, categories: ['B'] },
-      { user_id: 2, categories: ['C'] },
-    ]);
-    expect(withoutLeaderCategory(base, 2, 'C').leaders).toEqual([
-      { user_id: 3, categories: ['A', 'B'] },
-    ]);
   });
 });
 
@@ -213,5 +238,170 @@ describe('categoriesOfPos', () => {
     ];
     expect(categoriesOfPos(cats, 'mo')).toEqual(['A', 'B']);
     expect(categoriesOfPos(cats, 'xx')).toEqual([]);
+  });
+});
+
+describe('csv headers (docs/008)', () => {
+  it('match the documented templates', () => {
+    expect(USER_CSV_HEADER).toEqual(['username']);
+    expect(ROLE_MAPPING_CSV_HEADER).toEqual([
+      'username',
+      'pos_code',
+      'category_list',
+      'is_chairman',
+    ]);
+  });
+});
+
+describe('parseUserCsv', () => {
+  it('parses a valid user csv', () => {
+    const r = parseUserCsv('username\nalice\nbob\n');
+    expect(r.fileError).toBeNull();
+    expect(r.errors).toEqual([]);
+    expect(r.users).toEqual([{ username: 'alice' }, { username: 'bob' }]);
+  });
+  it('rejects a header missing the required column as fileError', () => {
+    const r = parseUserCsv('name\nalice\n');
+    expect(r.fileError).toContain('Chýbajú povinné stĺpce: username');
+    expect(r.users).toEqual([]);
+  });
+  it('accepts extra columns in any order (presence-only header check)', () => {
+    const r = parseUserCsv('note,username,extra\nx,alice,1\ny,bob,2\n');
+    expect(r.fileError).toBeNull();
+    expect(r.errors).toEqual([]);
+    expect(r.users).toEqual([{ username: 'alice' }, { username: 'bob' }]);
+  });
+  it('reports invalid usernames and in-file duplicates per row (file line numbers)', () => {
+    const r = parseUserCsv('username\nalice\nBAD NAME\nalice\n');
+    expect(r.fileError).toBeNull();
+    expect(r.errors.map((e) => e.row)).toEqual([3, 4]);
+    expect(r.errors[0].field).toBe('username');
+    expect(r.errors[1].message).toContain('duplicitné');
+    expect(r.users).toEqual([{ username: 'alice' }]);
+  });
+  it('ignores extra fields beyond the required column', () => {
+    const r = parseUserCsv('username\nalice,extra\n');
+    expect(r.errors).toEqual([]);
+    expect(r.users).toEqual([{ username: 'alice' }]);
+  });
+});
+
+describe('parseRoleMappingCsv', () => {
+  const ctx = {
+    users: [
+      user({ id: 2, username: 'veduci' }),
+      user({ id: 3, username: 'leader' }),
+      user({ id: 4, username: 'novy' }),
+    ],
+    posCodes: ['mo', 'fo'],
+    categoriesOfPos: (pos: string) => (pos === 'mo' ? ['A', 'B'] : ['X']),
+  };
+  const header = ROLE_MAPPING_CSV_HEADER.join(',');
+
+  it('parses a valid file into a whole mapping (is_chairman is case-insensitive)', () => {
+    const text = `${header}\nveduci,mo,,TRUE\nleader,mo,"A B",false\nnovy,fo,X,false\n`;
+    const r = parseRoleMappingCsv(text, ctx);
+    expect(r.fileError).toBeNull();
+    expect(r.errors).toEqual([]);
+    expect(r.mapping).toEqual({
+      poses: [
+        { pos_code: 'mo', chairman: 2, leaders: [{ user_id: 3, categories: ['A', 'B'] }] },
+        { pos_code: 'fo', chairman: null, leaders: [{ user_id: 4, categories: ['X'] }] },
+      ],
+    });
+  });
+
+  it('empties poses that have no rows in the file (replace semantics)', () => {
+    const r = parseRoleMappingCsv(`${header}\nveduci,mo,,true\n`, ctx);
+    expect(r.errors).toEqual([]);
+    expect(r.mapping).toEqual({
+      poses: [
+        { pos_code: 'mo', chairman: 2, leaders: [] },
+        { pos_code: 'fo', chairman: null, leaders: [] },
+      ],
+    });
+  });
+
+  it('rejects the whole file (mapping=null) with per-row errors', () => {
+    const text = [
+      header,
+      'ghost,mo,A,false', // unknown username
+      'veduci,xx,,true', // unknown pos
+      'veduci,mo,A,yes', // bad is_chairman value
+      'leader,mo,"A A",false', // duplicate category in row
+      'novy,fo,,false', // neither chairman nor categories
+      'novy,fo,ZZ,false', // unknown category
+    ].join('\n');
+    const r = parseRoleMappingCsv(text, ctx);
+    expect(r.fileError).toBeNull();
+    expect(r.mapping).toBeNull();
+    expect(r.errors.map((e) => e.row)).toEqual([2, 3, 4, 5, 6, 7]);
+  });
+
+  it('accepts a row with both is_chairman=true and category_list (chairman + leader in one pos)', () => {
+    const text = [header, 'veduci,mo,"A B",true', 'novy,fo,X,false'].join('\n');
+    const r = parseRoleMappingCsv(text, ctx);
+    expect(r.fileError).toBeNull();
+    expect(r.errors).toEqual([]);
+    expect(r.mapping).toEqual({
+      poses: [
+        { pos_code: 'mo', chairman: 2, leaders: [{ user_id: 2, categories: ['A', 'B'] }] },
+        { pos_code: 'fo', chairman: null, leaders: [{ user_id: 4, categories: ['X'] }] },
+      ],
+    });
+  });
+
+  it('rejects a second chairman for a pos and a user already claimed by another pos', () => {
+    const text = [header, 'veduci,mo,,true', 'novy,mo,,true', 'veduci,fo,X,false'].join('\n');
+    const r = parseRoleMappingCsv(text, ctx);
+    expect(r.mapping).toBeNull();
+    expect(r.errors.map((e) => [e.row, e.field])).toEqual([
+      [3, 'is_chairman'],
+      [4, 'pos_code'],
+    ]);
+  });
+
+  it('rejects duplicate (username,pos) rows', () => {
+    const text = [header, 'leader,mo,A,false', 'leader,mo,B,false'].join('\n');
+    const r = parseRoleMappingCsv(text, ctx);
+    expect(r.mapping).toBeNull();
+    expect(r.errors).toHaveLength(1);
+    expect(r.errors[0].row).toBe(3);
+  });
+
+  it('reports rows too short for the required columns', () => {
+    const r = parseRoleMappingCsv(`${header}\nleader,mo,A\n`, ctx);
+    expect(r.mapping).toBeNull();
+    expect(r.errors).toEqual([
+      { row: 2, field: '', message: expect.stringContaining('málo stĺpcov') },
+    ]);
+  });
+
+  it('rejects a header missing required columns as fileError (extra columns are fine)', () => {
+    const r = parseRoleMappingCsv('username,pos\nleader,mo\n', ctx);
+    expect(r.fileError).toContain('Chýbajú povinné stĺpce');
+    expect(r.mapping).toBeNull();
+    const ok = parseRoleMappingCsv(
+      'extra,username,pos_code,category_list,is_chairman\nx,veduci,mo,,true\n',
+      ctx,
+    );
+    expect(ok.fileError).toBeNull();
+    expect(ok.errors).toEqual([]);
+  });
+});
+
+describe('validateUserRows (single create form, row = 1-based list index)', () => {
+  it('accepts valid distinct usernames', () => {
+    expect(validateUserRows(['alice', 'bob_1'])).toEqual([]);
+  });
+  it('trims whitespace before validating', () => {
+    expect(validateUserRows(['  alice  '])).toEqual([]);
+  });
+  it('reports invalid usernames and duplicates with 1-based rows', () => {
+    const errs = validateUserRows(['alice', 'BAD', 'alice']);
+    expect(errs.map((e) => e.row)).toEqual([2, 3]);
+    expect(errs[0].field).toBe('username');
+    expect(errs[1].message).toContain('duplicitné');
+    expect(errs[1].message).toContain('riadku 1');
   });
 });

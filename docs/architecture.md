@@ -32,8 +32,8 @@ ADR-003 `{"code","message"}` bodies, success is a plain payload — 201 only for
 | POST | `/api/round-info/{pos_code}/{round_code}/{category_code}` | `round_info.rs::round_info_update` | yes — admin only (403) |
 | GET | `/api/timeline` | `timeline.rs::timeline` | no |
 | GET | `/api/users` | `users.rs::list_users` | yes — admin only (403) |
-| POST | `/api/users` | `users.rs::create_user` | yes — admin only (403) |
-| PUT | `/api/pos/{pos}/role-mapping` | `users.rs::update_pos_role_mapping` (only writer of pos-scoped roles; bulk replace of one pos's chairman/leaders, single tx) | yes — admin only (403) |
+| POST | `/api/users` | `users.rs::create_users` (docs/008: bulk list → 201 list with activation tokens, single tx, per-row 422 `errors`) | yes — admin only (403) |
+| PUT | `/api/role-mapping` | `users.rs::update_role_mapping` (docs/008: only writer of pos-scoped roles; whole-mapping replace of ALL poses, single tx) | yes — admin only (403) |
 | POST | `/api/users/{id}/activation-token` · `disable` · `reactivate` · `reset` · `remove` | `users.rs::*` state actions | yes — admin only (403) |
 | GET | `/api/activation/{token}` | `users.rs::activation_get` | no |
 | POST | `/api/activation/{token}` | `users.rs::activation_post` (sets password, state `active`) | no |
@@ -199,9 +199,13 @@ Provisioning details: `docs/setup-test-server.md`.
   the API (`/api/health` via `api/build.rs`) and client (generated `version.ts`, footer).
 - `docs/007-user-mgmt/` — administrator-managed user lifecycle: `app_user.state` +
   `app_user.type` (creation context; `admin` seed-only) + single-use activation tokens
-  (migration 0005), admin-only `/api/users*` routes (POST create takes `{username, type}`,
-  roles via bulk `PUT /api/pos/{pos}/role-mapping`, competition_official-only targets),
-  anonymous `/api/activation/{token}`, admin client pages under `/admin/...`.
+  (migration 0005), admin-only `/api/users*` routes (bulk POST create takes a list of
+  `{username}`, roles via whole-mapping `PUT /api/role-mapping`, competition_official-only
+  targets), anonymous `/api/activation/{token}`, admin client pages under `/admin/...`.
+- `docs/008-csv-import/` — CSV import (client-parsed, RFC 4180 dialect in
+  `client/src/app/core/pure.ts`): bulk `POST /api/users` (list + per-row 422 `errors`,
+  activation tokens in the 201), whole-mapping `PUT /api/role-mapping`, admin UI with
+  preview/validation, per-row error mapping and template downloads.
 - `docs/adr/` — decision records (ADR-001 compile-time SQL, ADR-002 lib+bin split,
   ADR-003 ApiError, ADR-004 role model).
 - `docs/001-api-main/` was removed (2026-12-27, backlog item 6): it mapped the pre-split

@@ -1,7 +1,7 @@
 // Pure wire-format helpers for the /api contract — no Angular imports, so they
 // are unit-testable in plain node vitest (api.service.spec.ts). Re-exported by
 // api.service.ts.
-import type { SubmitMeta } from './api.models';
+import type { RowError, SubmitMeta } from './api.models';
 
 /** One staged file plus its metadata for ApiService.documentSubmit. */
 export interface SubmitEntry {
@@ -54,4 +54,19 @@ export function apiErrorMessage(err: unknown): string {
     return message ? `${e.status} ${message}` : `${e.status}`;
   }
   return String(err);
+}
+
+/**
+ * Per-row `errors` of a 422 `validation_failed` body (bulk endpoints, docs/008) — `[]` for
+ * any other error. Each entry is `{row, field, message}` (see crate::error::RowError).
+ */
+export function apiRowErrors(err: unknown): RowError[] {
+  if (typeof err === 'object' && err !== null && 'error' in err) {
+    const body = (err as { error?: unknown }).error;
+    if (body !== null && typeof body === 'object' && 'errors' in body) {
+      const errs = (body as { errors?: unknown }).errors;
+      if (Array.isArray(errs)) return errs as RowError[];
+    }
+  }
+  return [];
 }

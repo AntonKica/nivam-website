@@ -21,15 +21,32 @@ use uuid::Uuid;
 
 use crate::app::AppState;
 use crate::auth::{require_admin, AppUser, Role, UserState, UserType};
-use crate::error::{ApiError, ApiJson, ErrorBody};
+use crate::error::{ApiError, ApiJson, ErrorBody, RowError};
 
+/// One item of the `POST /api/users` list body (docs/008-csv-import): username only —
+/// every created user is `type = 'competition_official'` (`admin` is seed-only, manual
+/// SQL) in state `pending_activation` with a fresh activation token; pos roles are
+/// assigned separately via PUT /api/role-mapping. `deny_unknown_fields`: the old
+/// single-create `type` field is rejected (422), not silently ignored.
 #[derive(Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CreateUserRequest {
     username: String,
-    /// Creation context. `admin` is seed-only (manual SQL) and rejected with 403 here;
-    /// role/pos assignment happens separately via PUT /api/pos/{pos}/role-mapping.
+}
+
+/// One created user: the `UserRow` fields plus the fresh activation token.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct CreatedUserResponse {
+    id: i32,
+    username: String,
+    state: UserState,
     #[serde(rename = "type")]
     user_type: UserType,
+    created_by: Option<String>,
+    roles: Vec<RoleAssignmentResponse>,
+    /// Single-use activation token; handed to the user out-of-band (no email yet).
+    #[schema(value_type = String, example = "6adc4ee9-1871-42b7-818b-72fe593b0efc")]
+    activation_token: Uuid,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -205,48 +222,97 @@ pub async fn list_users(
 #[utoipa::path(
     post,
     path = "/api/users",
-    request_body = CreateUserRequest,
+    request_body = Vec<CreateUserRequest>,
     responses(
-        (status = 201, description = "User created in state 'initial' (no password, no roles yet; roles via PUT /api/pos/{pos}/role-mapping)", body = UserRow),
+        (status = 201, description = "ALL users created in state 'pending_activation' (type 'competition_official'), one activation token each; single tx, all-or-nothing (roles via PUT /api/role-mapping)", body = Vec<CreatedUserResponse>),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Not an administrator (or type='admin' attempted — admin is seed-only)", body = ErrorBody),
-        (status = 409, description = "Duplicate username", body = ErrorBody),
-        (status = 422, description = "Invalid payload", body = ErrorBody),
+        (status = 403, description = "Not an administrator", body = ErrorBody),
+        (status = 409, description = "A username is already taken (nothing created)", body = ErrorBody),
+        (status = 422, description = "Per-row validation errors in `errors` (invalid username, duplicate username within the list, empty list) — nothing created", body = ErrorBody),
         (status = 500, description = "Database error", body = ErrorBody)
     )
 )]
-pub async fn create_user(
+pub async fn create_users(
     State(state): State<AppState>,
     auth: AppUser,
-    ApiJson(payload): ApiJson<CreateUserRequest>,
-) -> Result<(StatusCode, Json<UserRow>), ApiError> {
+    ApiJson(payload): ApiJson<Vec<CreateUserRequest>>,
+) -> Result<(StatusCode, Json<Vec<CreatedUserResponse>>), ApiError> {
     require_admin(&auth)?;
-    validate_username(&payload.username)?;
-    if payload.user_type == UserType::Admin {
-        return Err(ApiError::forbidden(
-            "administrator is seed-only and cannot be created via the API",
+    if payload.is_empty() {
+        return Err(ApiError::validation_failed("empty user list"));
+    }
+    // pure per-row validation first, collecting ALL errors (no DB involved)
+    let mut errors: Vec<RowError> = Vec::new();
+    let mut seen: Vec<&str> = Vec::with_capacity(payload.len());
+    for (i, item) in payload.iter().enumerate() {
+        let row = i + 1;
+        if let Err(e) = validate_username(&item.username) {
+            errors.push(RowError {
+                row,
+                field: "username".to_string(),
+                message: e.message,
+            });
+        } else if seen.contains(&item.username.as_str()) {
+            errors.push(RowError {
+                row,
+                field: "username".to_string(),
+                message: "duplicate username within the request".to_string(),
+            });
+        } else {
+            seen.push(item.username.as_str());
+        }
+    }
+    if !errors.is_empty() {
+        return Err(ApiError::validation_failed_rows(
+            "invalid user rows",
+            errors,
         ));
     }
-    let dup = sqlx::query_scalar!(
-        "select count(*) from app_user where username = $1",
-        &payload.username
+    let names: Vec<String> = payload.iter().map(|p| p.username.clone()).collect();
+    let existing = sqlx::query_scalar!(
+        "select username from app_user where username = any($1) order by username",
+        names.as_slice()
     )
-    .fetch_one(&state.pool)
-    .await?
-    .unwrap_or(0);
-    if dup > 0 {
-        return Err(ApiError::conflict("username already taken"));
-    }
-    let id = sqlx::query_scalar!(
-        "insert into app_user (username, state, created_by, type) values ($1, 'initial', $2, $3) returning id",
-        &payload.username,
-        auth.id,
-        payload.user_type.as_code()
-    )
-    .fetch_one(&state.pool)
+    .fetch_all(&state.pool)
     .await?;
-    let row = load_user_row(&state.pool, id).await?;
-    Ok((StatusCode::CREATED, Json(row)))
+    if !existing.is_empty() {
+        return Err(ApiError::conflict(format!(
+            "username already taken: {}",
+            existing.join(", ")
+        )));
+    }
+    // single transaction: all users + one activation token each, or nothing
+    let mut tx = state.pool.begin().await?;
+    let mut out = Vec::with_capacity(payload.len());
+    for item in &payload {
+        let id = sqlx::query_scalar!(
+            "insert into app_user (username, state, created_by, type) \
+             values ($1, 'pending_activation', $2, 'competition_official') returning id",
+            item.username,
+            auth.id
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        let token = sqlx::query_scalar!(
+            "insert into app_user_activation (user_id, expires_on) \
+             values ($1, now() at time zone 'UTC' + interval '30 days') \
+             returning activation_token",
+            id
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        out.push(CreatedUserResponse {
+            id,
+            username: item.username.clone(),
+            state: UserState::PendingActivation,
+            user_type: UserType::CompetitionOfficial,
+            created_by: Some(auth.username.clone()),
+            roles: Vec::new(),
+            activation_token: token,
+        });
+    }
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(out)))
 }
 
 /// One author-leader entry of a pos role mapping.
@@ -256,14 +322,21 @@ pub struct LeaderEntryRequest {
     categories: Vec<String>,
 }
 
-/// Body of `PUT /api/pos/{pos}/role-mapping`: the COMPLETE desired mapping of the pos
-/// (RFC 9110 PUT replace semantics on the mapping resource — omitting a user removes
-/// their pos-scoped role). Applied in a single transaction.
+/// One pos entry of the whole-mapping body of `PUT /api/role-mapping`.
 #[derive(Deserialize, utoipa::ToSchema)]
-pub struct PosRoleMappingRequest {
+pub struct RoleMappingEntryRequest {
+    pos_code: String,
     /// User id of the pos chairman, or null for none.
     chairman: Option<i32>,
     leaders: Vec<LeaderEntryRequest>,
+}
+
+/// Body of `PUT /api/role-mapping`: the COMPLETE desired mapping of ALL poses
+/// (RFC 9110 PUT replace semantics on the collection — poses not listed are emptied).
+/// Applied in a single transaction.
+#[derive(Deserialize, utoipa::ToSchema)]
+pub struct RoleMappingRequest {
+    poses: Vec<RoleMappingEntryRequest>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -280,10 +353,15 @@ pub struct LeaderEntryResponse {
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
-pub struct PosRoleMappingResponse {
+pub struct RoleMappingEntryResponse {
     pos_code: String,
     chairman: Option<UserRef>,
     leaders: Vec<LeaderEntryResponse>,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct RoleMappingResponse {
+    poses: Vec<RoleMappingEntryResponse>,
 }
 
 /// 404 unless the user exists and is not `removed`; 403 if the user has `type = 'admin'` —
@@ -305,163 +383,200 @@ async fn ensure_assignable(pool: &PgPool, id: i32) -> Result<(), ApiError> {
     }
 }
 
-/// 409 if the user already holds `role` in a DIFFERENT pos (one pos per role per user).
-async fn ensure_role_free_for_pos(
-    pool: &PgPool,
+/// Payload-level guard for the whole-mapping PUT: a user may hold pos-scoped roles in at
+/// most ONE pos across the submitted mapping. No DB-level check is needed: the PUT
+/// replaces ALL pos-scoped rows atomically, so pre-existing rows in other poses are
+/// deleted by the same transaction (moving a user to another pos within one PUT works).
+fn claim_pos<'a>(
+    map: &mut HashMap<i32, &'a str>,
     user_id: i32,
-    role: Role,
-    pos: &str,
+    pos: &'a str,
 ) -> Result<(), ApiError> {
-    let other: Option<String> = sqlx::query_scalar!(
-        "select pos_code from app_user_role where user_id = $1 and role_code = $2 and pos_code <> $3",
-        user_id,
-        role.as_code(),
-        pos
-    )
-    .fetch_optional(pool)
-    .await?;
-    if other.is_some() {
-        return Err(ApiError::conflict(format!(
-            "user already holds role '{}' in another pos",
-            role.as_code()
-        )));
+    match map.get(&user_id) {
+        Some(&prev) if prev != pos => Err(ApiError::conflict(format!(
+            "user id {user_id} already assigned in pos '{prev}'"
+        ))),
+        _ => {
+            map.insert(user_id, pos);
+            Ok(())
+        }
     }
-    Ok(())
 }
 
 #[utoipa::path(
     put,
-    path = "/api/pos/{pos}/role-mapping",
-    params(("pos" = String, Path, description = "Pos code")),
-    request_body = PosRoleMappingRequest,
+    path = "/api/role-mapping",
+    request_body = RoleMappingRequest,
     responses(
-        (status = 200, description = "Pos role mapping replaced atomically (single tx); one chairman per pos (DB unique index)", body = PosRoleMappingResponse),
+        (status = 200, description = "Whole pos role mapping replaced atomically (single tx); poses not listed in the body are emptied; one chairman per pos (DB unique index)", body = RoleMappingResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Not an administrator, or an admin-type user referenced (only competition_official users hold pos roles)", body = ErrorBody),
-        (status = 404, description = "Unknown pos, or unknown/removed user id", body = ErrorBody),
-        (status = 409, description = "Category overlap, duplicate leader, or role held in another pos", body = ErrorBody),
-        (status = 422, description = "Unknown category_code for this pos", body = ErrorBody),
+        (status = 404, description = "Unknown pos_code, or unknown/removed user id", body = ErrorBody),
+        (status = 409, description = "Category overlap within a pos, or a user assigned in two different poses within the payload (pre-existing rows are replaced by the same tx, so moves between poses in one PUT are allowed)", body = ErrorBody),
+        (status = 422, description = "Duplicate pos_code, duplicate leader user_id, or unknown category_code for a pos", body = ErrorBody),
         (status = 500, description = "Database error", body = ErrorBody)
     )
 )]
-pub async fn update_pos_role_mapping(
+pub async fn update_role_mapping(
     State(state): State<AppState>,
     auth: AppUser,
-    Path(pos): Path<String>,
-    ApiJson(payload): ApiJson<PosRoleMappingRequest>,
-) -> Result<Json<PosRoleMappingResponse>, ApiError> {
+    ApiJson(payload): ApiJson<RoleMappingRequest>,
+) -> Result<Json<RoleMappingResponse>, ApiError> {
     require_admin(&auth)?;
-    let pos_exists = sqlx::query_scalar!("select count(*) from pos where code = $1", &pos)
-        .fetch_one(&state.pool)
-        .await?
-        .unwrap_or(0);
-    if pos_exists == 0 {
-        return Err(ApiError::not_found("unknown pos"));
+    let mut seen_pos: Vec<&str> = Vec::with_capacity(payload.poses.len());
+    for e in &payload.poses {
+        if seen_pos.contains(&e.pos_code.as_str()) {
+            return Err(ApiError::validation_failed(format!(
+                "duplicate pos_code '{}' in request",
+                e.pos_code
+            )));
+        }
+        seen_pos.push(&e.pos_code);
     }
-    if let Some(cid) = payload.chairman {
-        ensure_assignable(&state.pool, cid).await?;
-        ensure_role_free_for_pos(&state.pool, cid, Role::Chairman, &pos).await?;
-    }
-    let known_cats = sqlx::query_scalar!(
-        "select category_code from pos_category where pos_code = $1",
-        &pos
+    let pos_codes: Vec<String> = payload.poses.iter().map(|e| e.pos_code.clone()).collect();
+    let known_pos = sqlx::query_scalar!(
+        "select code from pos where code = any($1)",
+        pos_codes.as_slice()
     )
     .fetch_all(&state.pool)
     .await?;
-    let mut seen_leaders: Vec<i32> = Vec::new();
-    let mut seen_cats: Vec<&str> = Vec::new();
-    for l in &payload.leaders {
-        ensure_assignable(&state.pool, l.user_id).await?;
-        ensure_role_free_for_pos(&state.pool, l.user_id, Role::AuthorLeader, &pos).await?;
-        if seen_leaders.contains(&l.user_id) {
-            return Err(ApiError::validation_failed("duplicate leader user_id"));
+    if known_pos.len() != pos_codes.len() {
+        let missing: Vec<String> = pos_codes
+            .iter()
+            .filter(|p| !known_pos.contains(p))
+            .cloned()
+            .collect();
+        return Err(ApiError::not_found(format!(
+            "unknown pos: {}",
+            missing.join(", ")
+        )));
+    }
+    let cat_rows = sqlx::query!("select pos_code, category_code from pos_category")
+        .fetch_all(&state.pool)
+        .await?;
+    let mut cats_by_pos: HashMap<String, Vec<String>> = HashMap::new();
+    for r in cat_rows {
+        cats_by_pos
+            .entry(r.pos_code)
+            .or_default()
+            .push(r.category_code);
+    }
+    // validate everything before any write
+    let mut user_pos: HashMap<i32, &str> = HashMap::new();
+    for e in &payload.poses {
+        if let Some(cid) = e.chairman {
+            ensure_assignable(&state.pool, cid).await?;
+            claim_pos(&mut user_pos, cid, &e.pos_code)?;
         }
-        seen_leaders.push(l.user_id);
-        for c in &l.categories {
-            if !known_cats.contains(c) {
+        let known_cats = cats_by_pos.get(&e.pos_code).cloned().unwrap_or_default();
+        let mut seen_leaders: Vec<i32> = Vec::new();
+        let mut seen_cats: Vec<&str> = Vec::new();
+        for l in &e.leaders {
+            ensure_assignable(&state.pool, l.user_id).await?;
+            claim_pos(&mut user_pos, l.user_id, &e.pos_code)?;
+            if seen_leaders.contains(&l.user_id) {
                 return Err(ApiError::validation_failed(format!(
-                    "unknown category_code '{c}' for pos '{pos}'"
+                    "duplicate leader user_id {} in pos '{}'",
+                    l.user_id, e.pos_code
                 )));
             }
-            if seen_cats.contains(&c.as_str()) {
-                return Err(ApiError::conflict(
-                    "category led by more than one author_leader in this pos",
-                ));
+            seen_leaders.push(l.user_id);
+            for c in &l.categories {
+                if !known_cats.contains(c) {
+                    return Err(ApiError::validation_failed(format!(
+                        "unknown category_code '{c}' for pos '{}'",
+                        e.pos_code
+                    )));
+                }
+                if seen_cats.contains(&c.as_str()) {
+                    return Err(ApiError::conflict(
+                        "category led by more than one author_leader in this pos",
+                    ));
+                }
+                seen_cats.push(c);
             }
-            seen_cats.push(c);
         }
     }
-    // replace the whole mapping of this pos in one transaction; other-pos rows stay
+    // replace the WHOLE mapping in one transaction (poses not listed are emptied)
     let mut tx = state.pool.begin().await?;
-    sqlx::query!(
-        "delete from app_user_role where pos_code = $1 and role_code in ('chairman', 'author_leader')",
-        &pos
-    )
-    .execute(&mut *tx)
-    .await?;
-    if let Some(cid) = payload.chairman {
-        sqlx::query!(
-            "insert into app_user_role (user_id, role_code, pos_code) values ($1, 'chairman', $2)",
-            cid,
-            &pos
-        )
+    sqlx::query!("delete from app_user_role where role_code in ('chairman', 'author_leader')")
         .execute(&mut *tx)
         .await?;
-    }
-    for l in &payload.leaders {
-        sqlx::query!(
-            "insert into app_user_role (user_id, role_code, pos_code) values ($1, 'author_leader', $2)",
-            l.user_id,
-            &pos
-        )
-        .execute(&mut *tx)
-        .await?;
-        for c in &l.categories {
+    for e in &payload.poses {
+        if let Some(cid) = e.chairman {
             sqlx::query!(
-                "insert into app_user_role_category (user_id, role_code, pos_code, category_code) values ($1, 'author_leader', $2, $3)",
-                l.user_id,
-                &pos,
-                c
+                "insert into app_user_role (user_id, role_code, pos_code) values ($1, 'chairman', $2)",
+                cid,
+                e.pos_code
             )
             .execute(&mut *tx)
             .await?;
         }
+        for l in &e.leaders {
+            sqlx::query!(
+                "insert into app_user_role (user_id, role_code, pos_code) values ($1, 'author_leader', $2)",
+                l.user_id,
+                e.pos_code
+            )
+            .execute(&mut *tx)
+            .await?;
+            for c in &l.categories {
+                sqlx::query!(
+                    "insert into app_user_role_category (user_id, role_code, pos_code, category_code) values ($1, 'author_leader', $2, $3)",
+                    l.user_id,
+                    e.pos_code,
+                    c
+                )
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
     }
     tx.commit().await?;
     // response: resolve usernames
-    let mut ids: Vec<i32> = payload.leaders.iter().map(|l| l.user_id).collect();
-    if let Some(cid) = payload.chairman {
-        ids.push(cid);
+    let mut ids: Vec<i32> = Vec::new();
+    for e in &payload.poses {
+        if let Some(cid) = e.chairman {
+            ids.push(cid);
+        }
+        ids.extend(e.leaders.iter().map(|l| l.user_id));
     }
-    let names = sqlx::query!(
-        "select id, username from app_user where id = any($1)",
-        ids.as_slice()
-    )
-    .fetch_all(&state.pool)
-    .await?;
+    let names = if ids.is_empty() {
+        Vec::new()
+    } else {
+        sqlx::query!(
+            "select id, username from app_user where id = any($1)",
+            ids.as_slice()
+        )
+        .fetch_all(&state.pool)
+        .await?
+    };
     let name_of = |id: i32| {
         names
             .iter()
             .find(|n| n.id == id)
             .map(|n| n.username.clone())
     };
-    let chairman = payload
-        .chairman
-        .and_then(|cid| name_of(cid).map(|username| UserRef { id: cid, username }));
-    let leaders = payload
-        .leaders
+    let poses = payload
+        .poses
         .iter()
-        .map(|l| LeaderEntryResponse {
-            user_id: l.user_id,
-            username: name_of(l.user_id).unwrap_or_default(),
-            categories: l.categories.clone(),
+        .map(|e| RoleMappingEntryResponse {
+            pos_code: e.pos_code.clone(),
+            chairman: e
+                .chairman
+                .and_then(|cid| name_of(cid).map(|username| UserRef { id: cid, username })),
+            leaders: e
+                .leaders
+                .iter()
+                .map(|l| LeaderEntryResponse {
+                    user_id: l.user_id,
+                    username: name_of(l.user_id).unwrap_or_default(),
+                    categories: l.categories.clone(),
+                })
+                .collect(),
         })
         .collect();
-    Ok(Json(PosRoleMappingResponse {
-        pos_code: pos,
-        chairman,
-        leaders,
-    }))
+    Ok(Json(RoleMappingResponse { poses }))
 }
 
 #[utoipa::path(

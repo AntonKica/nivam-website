@@ -80,7 +80,7 @@ app_user 1────< app_user_role >────0..1 pos      (pos_code '' = 
 |---|---|---|
 | `app_user` (altered) | + `state` text not null default `'initial'` CHECK in (`initial`,`pending_activation`,`active`,`disabled`,`removed`); + `created_by` integer null FK→app_user (self); + `type` text not null default `'competition_official'` CHECK in (`admin`,`competition_official`); `password_hash` now nullable; existing rows backfilled to `state='active'`, and to `type='admin'` where an `administrator` role row exists | `state`: hardcoded Rust enum `api/src/auth.rs::UserState` (ADR-004 pattern, no PG enum); only `active` may log in or hold a session (401 otherwise); `removed` = soft delete — row kept for `created_by` audit, hidden from listings. `type`: hardcoded Rust enum `api/src/auth.rs::UserType` (wire field `type`), creation context; `admin` is seed-only, never created via the API (403) |
 | `app_user_activation` | `user_id` PK FK→app_user (cascade), `activation_token` uuid unique default `gen_random_uuid()`, `created_on` timestamp default UTC now, `expires_on` timestamp (app-set, created_on + 30 days), `activated` bool default false | single-use activation token; generated/refreshed by an administrator via `POST /api/users/{id}/activation-token` |
-| index `app_user_role_one_chairman_per_pos` | `create unique index on app_user_role (pos_code) where role_code = 'chairman'` | exactly one chairman per pos, DB-enforced; the only writer of pos-scoped roles is `PUT /api/pos/{pos}/role-mapping` (single tx) |
+| index `app_user_role_one_chairman_per_pos` | `create unique index on app_user_role (pos_code) where role_code = 'chairman'` | exactly one chairman per pos, DB-enforced; the only writer of pos-scoped roles is `PUT /api/role-mapping` (whole mapping, single tx; docs/008) |
 
 ### Endpoint ↔ table map
 
@@ -91,7 +91,7 @@ app_user 1────< app_user_role >────0..1 pos      (pos_code '' = 
 | `GET/POST/DELETE /api/document/...` (POST/DELETE role-guarded) | round_document_submission, pos_round_category, pos, pos_category, round_category_submission_info + part/type lookups; guard reads app_user + app_user_role(+_category) |
 | `GET/POST /api/round-info/...` (POST admin-only) | round_category_submission_info, pos_round_category; guard reads app_user + app_user_role |
 | `POST /api/login`, `GET /api/me` | app_user (+ app_user_role on authenticated requests) |
-| `GET/POST /api/users`, `POST /api/users/{id}/...`, `PUT /api/pos/{pos}/role-mapping` (admin-only; the only writer of pos-scoped roles) | app_user, app_user_role, app_user_role_category, app_user_activation |
+| `GET/POST /api/users`, `POST /api/users/{id}/...`, `PUT /api/role-mapping` (admin-only; the only writer of pos-scoped roles) | app_user, app_user_role, app_user_role_category, app_user_activation |
 | `GET/POST /api/activation/{token}` (anonymous) | app_user, app_user_activation |
 
 ## 4. Conventions

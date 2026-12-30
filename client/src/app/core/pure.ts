@@ -408,3 +408,135 @@ export function validatePassword(password: string): string | null {
 export function isAdmin(roles: { role: string }[]): boolean {
   return roles.some((r) => r.role === 'administrator');
 }
+
+// --- CSV parsing (docs/008-csv-import) ---
+// Dialect (decided 2026-12-30): comma-delimited, RFC 4180 quoting ("" escape), UTF-8 with
+// optional BOM, \n or \r\n line endings. Used by both admin csv imports.
+
+/** One per-row parse/validation error of a csv import (mirrors the API RowError shape). */
+export interface CsvRowError {
+  /** 1-based row number in the file (header = row 1, so data rows start at 2). */
+  row: number;
+  field: string;
+  message: string;
+}
+
+export interface CsvParseResult {
+  /** Data rows (without the header) extracted to the required columns in `required` order. */
+  rows: string[][];
+  /** File-level error (missing required column, unbalanced quotes, empty file) — when set, rows is unusable. */
+  fileError: string | null;
+  /** Per-row errors (row = 1-based file line; the header is row 1). */
+  errors: CsvRowError[];
+}
+
+/**
+ * Minimal RFC 4180 parser: comma delimiter, `"` quoting with `""` escape, embedded
+ * commas/newlines inside quotes, UTF-8 BOM stripped, \r\n or \n endings.
+ * Returns null on unbalanced quotes.
+ */
+export function parseCsvRows(text: string): string[][] | null {
+  const t = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  const rows: string[][] = [];
+  let field = '';
+  let row: string[] = [];
+  let inQuotes = false;
+  let i = 0;
+  const n = t.length;
+  while (i < n) {
+    const c = t[i];
+    if (inQuotes) {
+      if (c === '"') {
+        if (t[i + 1] === '"') {
+          field += '"';
+          i += 2;
+          continue;
+        }
+        inQuotes = false;
+        i++;
+        continue;
+      }
+      field += c;
+      i++;
+      continue;
+    }
+    if (c === '"') {
+      inQuotes = true;
+      i++;
+      continue;
+    }
+    if (c === ',') {
+      row.push(field);
+      field = '';
+      i++;
+      continue;
+    }
+    if (c === '\n' || c === '\r') {
+      row.push(field);
+      field = '';
+      rows.push(row);
+      row = [];
+      if (c === '\r' && t[i + 1] === '\n') i++;
+      i++;
+      continue;
+    }
+    field += c;
+    i++;
+  }
+  if (inQuotes) return null;
+  if (field !== '' || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows;
+}
+
+/**
+ * Parse a csv whose header must CONTAIN the required columns (`required`, matched by
+ * trimmed name, first occurrence wins — any order). Extra columns are ignored. Returned
+ * rows are extracted to the required columns in `required` order.
+ * - fileError: a required column missing from the header, unparsable text, or empty file;
+ *   rows then empty.
+ * - errors: per-row errors only for rows too short to contain every required column (other
+ *   validation happens in the typed parse helpers below).
+ */
+export function parseCsv(text: string, required: string[]): CsvParseResult {
+  const rows = parseCsvRows(text);
+  if (rows === null) {
+    return { rows: [], fileError: 'Neplatný CSV: neukončené úvodzovky', errors: [] };
+  }
+  if (rows.length === 0) {
+    return { rows: [], fileError: 'Prázdny súbor', errors: [] };
+  }
+  const header = rows[0].map((h) => h.trim());
+  const colIdx: number[] = [];
+  const missing: string[] = [];
+  required.forEach((col) => {
+    const idx = header.indexOf(col);
+    if (idx === -1) missing.push(col);
+    else colIdx.push(idx);
+  });
+  if (missing.length > 0) {
+    return {
+      rows: [],
+      fileError: `Chýbajú povinné stĺpce: ${missing.join(', ')} (nájdená hlavička: ${header.join(',')})`,
+      errors: [],
+    };
+  }
+  const maxIdx = Math.max(...colIdx);
+  const errors: CsvRowError[] = [];
+  const out: string[][] = [];
+  rows.slice(1).forEach((r, idx) => {
+    if (r.length === 1 && r[0] === '') return; // skip blank lines, keep original row numbers
+    if (r.length <= maxIdx) {
+      errors.push({
+        row: idx + 2,
+        field: '',
+        message: `príliš málo stĺpcov (${r.length}, potrebných aspoň ${maxIdx + 1})`,
+      });
+    } else {
+      out.push(colIdx.map((i) => r[i]));
+    }
+  });
+  return { rows: out, fileError: null, errors };
+}
