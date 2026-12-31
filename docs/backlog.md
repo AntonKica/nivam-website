@@ -4,12 +4,6 @@ Not scheduled; each item becomes its own task (propose → review → implement)
 architectural, gets an ADR in `docs/adr/`. Resolved items are removed here and live in git
 history + `docs/adr/` (ADR-001/002/003/004) + `docs/architecture.md`.
 
-- **OpenAPI → TypeScript codegen for the client**: the API already serves
-  `/api-docs/openapi.json` (utoipa, `api/src/app.rs::ApiDoc`); evaluate `openapi-typescript`
-  generating the wire types now hand-maintained in `client/src/app/core/api.models.ts`.
-  Needs a committed `openapi.json` snapshot (dump step, e.g. a `#[test]` writing
-  `ApiDoc::openapi()`) + regeneration rule, and an ADR — decided 2026-12-29 to stay
-  hand-written for now (see `docs/007-user-mgmt/` discussion); revisit when the API grows.
 - **User contacts** — **implemented** (docs/010-user-contacts/, migration `0006_pii_contact`):
   `pii_contact` PII table (titles, names, email, phone — no address yet), self-service edit of
   username + contact on `/account` (`PUT /api/me`), read-only profile `/account/{id}`
