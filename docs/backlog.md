@@ -94,6 +94,26 @@ history + `docs/adr/` (ADR-001/002/003/004) + `docs/architecture.md`.
   `git commit --fixup` + `git rebase --autosquash` is appropriate for changes already
   committed on an unpushed feature branch, when separate per-category commits are
   required, and how the agent should ask before any git write.
+- **Revisit field parsing**: unify serialization with explicit (parsed) types instead of
+  generic strings — "parse, don't validate"
+  (https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/).
+  - API: newtypes (`Username`, `Email`, `Phone`, `Title`, …) with `TryFrom<String>` / custom
+    `Deserialize`, so an invalid value is unrepresentable inside handlers; replaces the
+    hand-written `validate_username` / `validate_contact` / `validate_password`
+    (`api/src/users.rs`) at the `Json<T>` boundary. Custom deserialize errors keep the Slovak
+    `contact.<field>` messages (ADR-003).
+  - Client: merge the validate+convert pairs in `client/src/app/core/pure.ts`
+    (`validateContact` + `stringsToContact`, username/password counterparts) into single parse
+    functions returning the typed value or a field error.
+  - Database: reconsider plain-`text` columns — length limits as `varchar(n)` / `check`, and
+    the missing enums: `app_user.state`, `app_user.type`, `app_user_role.role_code` are `text` +
+    CHECK mirrored by hardcoded Rust enums (ADR-004 pattern, deliberately not PG enums) — decide
+    per column whether a real PG enum, a lookup table, or the Rust-enum pattern is right.
+  - Bulk endpoint (`POST /api/users`, docs/008): flatten the per-row 422
+    `errors: [{row, field, message}]` array into a single error string incorporating the
+    erroneous lines (e.g. „riadky 3, 7: …") — amends the ADR-003 bulk-error shape; open:
+    keep all-or-nothing semantics, or import the valid rows and report the skipped ones?
+  - ADR when implemented (the type model is an architectural decision).
 - **Application configuration**: specify server configuration for identified culprits and
   reasonable limits — this requires first identifying such places within this application
   (e.g. upload size/count limits in `api/src/documents.rs`, request body size and rate limits
