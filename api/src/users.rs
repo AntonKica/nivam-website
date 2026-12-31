@@ -27,15 +27,26 @@ use crate::error::{ApiError, ApiJson, ErrorBody, RowError};
 /// (migration 0006), 1:0..1 with `app_user`. All fields optional; whitespace-only
 /// normalizes to NULL. The wire shape is shared by `GET /api/me`, `UserRow.contact`,
 /// `PUT /api/me` and the CSV import (docs/008).
+///
+/// serde always serializes every key (null = NULL), so all fields are marked
+/// `required` in the schema — generated client types then match the wire shape
+/// (required-nullable, like `client/src/app/core/pure.ts::ContactInfo`).
 #[derive(Clone, Debug, Default, Deserialize, Serialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ContactInfo {
+    #[schema(required)]
     pub title_before: Option<String>,
+    #[schema(required)]
     pub first_name: Option<String>,
+    #[schema(required)]
     pub middle_name: Option<String>,
+    #[schema(required)]
     pub last_name: Option<String>,
+    #[schema(required)]
     pub title_after: Option<String>,
+    #[schema(required)]
     pub email: Option<String>,
+    #[schema(required)]
     pub phone: Option<String>,
 }
 
@@ -161,9 +172,11 @@ pub struct CreatedUserResponse {
     state: UserState,
     #[serde(rename = "type")]
     user_type: UserType,
+    #[schema(required)]
     created_by: Option<String>,
     roles: Vec<RoleAssignmentResponse>,
     /// Contact data (docs/010), null when the created user has none.
+    #[schema(required)]
     contact: Option<ContactInfo>,
     /// Single-use activation token; handed to the user out-of-band (no email yet).
     #[schema(value_type = String, example = "6adc4ee9-1871-42b7-818b-72fe593b0efc")]
@@ -187,9 +200,11 @@ pub struct UserRow {
     #[serde(rename = "type")]
     user_type: UserType,
     /// Username of the creating administrator (null for the seeded admin).
+    #[schema(required)]
     created_by: Option<String>,
     roles: Vec<RoleAssignmentResponse>,
     /// Contact data (pii_contact, docs/010); read-only here — users edit it via /api/me.
+    #[schema(required)]
     contact: Option<ContactInfo>,
 }
 
@@ -550,6 +565,7 @@ pub struct LeaderEntryResponse {
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct RoleMappingEntryResponse {
     pos_code: String,
+    #[schema(required)]
     chairman: Option<UserRef>,
     leaders: Vec<LeaderEntryResponse>,
 }

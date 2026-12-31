@@ -15,9 +15,12 @@ pub struct TimelineEntry {
     round_label: String,
     category_code: String,
     starts_on: String,
+    #[schema(required)]
     ends_on: Option<String>,
     is_do: bool,
+    #[schema(required)]
     received_on: Option<String>,
+    #[schema(required)]
     distributed_on: Option<String>,
 }
 

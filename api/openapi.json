@@ -1,0 +1,2843 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "nivam-api",
+    "description": "",
+    "license": {
+      "name": ""
+    },
+    "version": "0.5.0"
+  },
+  "paths": {
+    "/api/activation/{token}": {
+      "get": {
+        "tags": [
+          "crate::users"
+        ],
+        "operationId": "activation_get",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "description": "Activation token (uuid)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Token valid; username of the user to activate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivationInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown, expired or already used token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "crate::users"
+        ],
+        "operationId": "activation_post",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "description": "Activation token (uuid)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Activated: password set, state 'active', token consumed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivationInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or expired token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Token already used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/document/{pos_code}/{pos_round}/{pos_category}": {
+      "delete": {
+        "tags": [
+          "crate::documents"
+        ],
+        "operationId": "document_delete",
+        "parameters": [
+          {
+            "name": "pos_code",
+            "in": "path",
+            "description": "POS code, e.g. mo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pos_round",
+            "in": "path",
+            "description": "Round code, e.g. dk",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pos_category",
+            "in": "path",
+            "description": "Category code, e.g. A",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentDelete"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Row deleted"
+          },
+          "400": {
+            "description": "No submission info row to update",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Logged in but role insufficient for this pos/category",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No matching row",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/document/{pos_code}/{pos_round}/{pos_category}/": {
+      "get": {
+        "tags": [
+          "crate::documents"
+        ],
+        "operationId": "document_list",
+        "parameters": [
+          {
+            "name": "pos_code",
+            "in": "path",
+            "description": "POS code, e.g. mo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pos_round",
+            "in": "path",
+            "description": "Round code, e.g. dk",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pos_category",
+            "in": "path",
+            "description": "Category code, e.g. A",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Submitted documents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentRow"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No pos_round_category entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/document/{pos_code}/{pos_round}/{pos_category}/submit/": {
+      "post": {
+        "tags": [
+          "crate::documents"
+        ],
+        "operationId": "document_submit",
+        "parameters": [
+          {
+            "name": "pos_code",
+            "in": "path",
+            "description": "POS code, e.g. mo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pos_round",
+            "in": "path",
+            "description": "Round code, e.g. dk",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pos_category",
+            "in": "path",
+            "description": "Category code, e.g. A",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Saved document names",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmitResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed multipart",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No pos_round_category entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate document (unique constraint)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database or filesystem error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/enum/{schema}": {
+      "get": {
+        "tags": [
+          "crate::enums"
+        ],
+        "operationId": "enum_lookup",
+        "parameters": [
+          {
+            "name": "schema",
+            "in": "path",
+            "description": "competition-document-part | competition-document-type | pos | pos-category | round",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Enum rows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {}
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown schema",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "tags": [],
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "API and database reachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unreachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/login": {
+      "post": {
+        "tags": [
+          "crate::auth"
+        ],
+        "operationId": "login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Logged in; signed session cookie set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid username or password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/logout": {
+      "post": {
+        "tags": [
+          "crate::auth"
+        ],
+        "operationId": "logout",
+        "responses": {
+          "200": {
+            "description": "Logged out; session cookie cleared"
+          }
+        }
+      }
+    },
+    "/api/me": {
+      "get": {
+        "tags": [
+          "crate::auth"
+        ],
+        "operationId": "me",
+        "responses": {
+          "200": {
+            "description": "Currently logged-in user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "crate::auth"
+        ],
+        "summary": "Update the logged-in user's own username and contact (docs/010, /account page): one tx —\nusername validation (422) + uniqueness against OTHER users (409), contact validation\n(422), upsert into `pii_contact` (`contact: null` / all-empty deletes the row).\nA username change does NOT invalidate sessions; the new username applies at next login.",
+        "operationId": "update_me",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Profile updated; returns the updated /api/me body. Sessions stay valid — the cookie carries user id + password fingerprint, not the username",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Username already taken by another user (nothing changed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid username or contact field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/password": {
+      "post": {
+        "tags": [
+          "crate::auth"
+        ],
+        "summary": "Change the logged-in user's password (docs/009, backlog (f)): requires the old\npassword and a confirmation. On success every existing session is invalidated via\nthe cookie fingerprint (see `password_fingerprint`), so the user is logged out.",
+        "operationId": "change_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Password changed; all existing sessions invalidated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "default": null
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or wrong old password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "new_password empty/too weak, or != confirm_new_password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/podklady/{pos_code}/{pos_round}/{pos_category}": {
+      "get": {
+        "tags": [
+          "crate::podklady"
+        ],
+        "operationId": "podklady",
+        "parameters": [
+          {
+            "name": "pos_code",
+            "in": "path",
+            "description": "POS code, e.g. mo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pos_round",
+            "in": "path",
+            "description": "Round code, e.g. dk",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pos_category",
+            "in": "path",
+            "description": "Category code, e.g. A",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Submission status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PodkladyResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown pos/round/category",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/role-mapping": {
+      "put": {
+        "tags": [
+          "crate::users"
+        ],
+        "operationId": "update_role_mapping",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleMappingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Whole pos role mapping replaced atomically (single tx); poses not listed in the body are emptied; one chairman per pos (DB unique index)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleMappingResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, or an admin-type user referenced (only competition_official users hold pos roles)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown pos_code, or unknown/removed user id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Category overlap within a pos, or a user assigned in two different poses within the payload (pre-existing rows are replaced by the same tx, so moves between poses in one PUT are allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Duplicate pos_code, duplicate leader user_id, or unknown category_code for a pos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/round-info/{pos_category}": {
+      "get": {
+        "tags": [
+          "crate::round_info"
+        ],
+        "operationId": "round_info_list",
+        "parameters": [
+          {
+            "name": "pos_category",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Round info for all rounds and categories of the pos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoundInfoRow"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/round-info/{pos_category}/{round_code}/{category_code}": {
+      "get": {
+        "tags": [
+          "crate::round_info"
+        ],
+        "operationId": "round_info_get",
+        "parameters": [
+          {
+            "name": "pos_category",
+            "in": "path",
+            "description": "POS code, e.g. mo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "round_code",
+            "in": "path",
+            "description": "Round code, e.g. dk",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category_code",
+            "in": "path",
+            "description": "Category code, e.g. A",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Submission info row",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundInfoResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No row",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "crate::round_info"
+        ],
+        "operationId": "round_info_update",
+        "parameters": [
+          {
+            "name": "pos_category",
+            "in": "path",
+            "description": "POS code, e.g. mo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "round_code",
+            "in": "path",
+            "description": "Round code, e.g. dk",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category_code",
+            "in": "path",
+            "description": "Category code, e.g. A",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoundInfoUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Created/updated row",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundInfoResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No pos_round_category entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/terminovnik": {
+      "get": {
+        "tags": [
+          "crate::terminovnik"
+        ],
+        "operationId": "terminovnik",
+        "responses": {
+          "200": {
+            "description": "Calendar grid with unresolved enum codes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminovnikResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/timeline": {
+      "get": {
+        "tags": [
+          "crate::timeline"
+        ],
+        "operationId": "timeline",
+        "responses": {
+          "200": {
+            "description": "All pos_round_category rows with ISO dates; bucketing is done client-side",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TimelineEntry"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users": {
+      "get": {
+        "tags": [
+          "crate::users"
+        ],
+        "operationId": "list_users",
+        "responses": {
+          "200": {
+            "description": "Users with state != removed, with role assignments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserRow"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "crate::users"
+        ],
+        "operationId": "create_users",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CreateUserRequest"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "ALL users created in state 'pending_activation' (type 'competition_official'), one activation token each; single tx, all-or-nothing (roles via PUT /api/role-mapping)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CreatedUserResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A username is already taken (nothing created)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Per-row validation errors in `errors` (invalid username, duplicate username within the list, empty list) — nothing created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/{id}": {
+      "get": {
+        "tags": [
+          "crate::users"
+        ],
+        "summary": "Read-only profile for the `/account/{id}` page (docs/010): an administrator may read\nany user; any other logged-in user only their own row (`auth.id == id`), else 403.\n`removed` users are hidden (404), same convention as the other `/api/users/{id}/*`.",
+        "operationId": "get_user",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "User id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User profile with contact (docs/010 /account/{id}): administrator or the user themself only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRow"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator and not this user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or removed user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/{id}/activation-token": {
+      "post": {
+        "tags": [
+          "crate::users"
+        ],
+        "operationId": "activation_token",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "User id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "New single-use activation token (user becomes 'pending_activation')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivationTokenResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or removed user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "User already active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/{id}/disable": {
+      "post": {
+        "tags": [
+          "crate::users"
+        ],
+        "operationId": "disable_user",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "User id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User disabled (sessions die on next request)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRow"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or removed user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Invalid state transition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/{id}/reactivate": {
+      "post": {
+        "tags": [
+          "crate::users"
+        ],
+        "operationId": "reactivate_user",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "User id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Disabled user reactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRow"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or removed user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Invalid state transition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/{id}/remove": {
+      "post": {
+        "tags": [
+          "crate::users"
+        ],
+        "operationId": "remove_user",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "User id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User soft-removed: state 'removed', roles and activation row deleted; row kept for audit, hidden from listings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRow"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or removed user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Invalid state transition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/{id}/reset": {
+      "post": {
+        "tags": [
+          "crate::users"
+        ],
+        "operationId": "reset_user",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "User id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User reset: stays 'disabled', all role assignments removed; re-entry via a fresh activation token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRow"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or removed user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Invalid state transition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ActivateRequest": {
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string",
+            "description": "Plaintext password; the API hashes it (argon2) on activation."
+          }
+        }
+      },
+      "ActivationInfo": {
+        "type": "object",
+        "description": "Result of the anonymous activation-token check (GET/POST /api/activation/{token}).",
+        "required": [
+          "username"
+        ],
+        "properties": {
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "ActivationTokenResponse": {
+        "type": "object",
+        "required": [
+          "activation_token"
+        ],
+        "properties": {
+          "activation_token": {
+            "type": "string",
+            "description": "Single-use activation token; handed to the user out-of-band (no email yet).",
+            "example": "6adc4ee9-1871-42b7-818b-72fe593b0efc"
+          }
+        }
+      },
+      "CategoryRow": {
+        "type": "object",
+        "description": "One category row of the grid: its cells per round.",
+        "required": [
+          "category_code",
+          "cells"
+        ],
+        "properties": {
+          "category_code": {
+            "type": "string"
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Cell"
+            }
+          }
+        }
+      },
+      "Cell": {
+        "type": "object",
+        "description": "One round cell of the calendar grid; `received_on`/`distributed_on` are `D.M.YYYY`\n(`fmt_date`) or null.",
+        "required": [
+          "round_code",
+          "text",
+          "href",
+          "received_on",
+          "distributed_on"
+        ],
+        "properties": {
+          "distributed_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "href": {
+            "type": "string"
+          },
+          "received_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "round_code": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ChangePasswordRequest": {
+        "type": "object",
+        "description": "POST /api/me/password body (docs/009): old password + new password + confirmation;\n204 invalidates all sessions via the cookie fingerprint.",
+        "required": [
+          "old_password",
+          "new_password",
+          "confirm_new_password"
+        ],
+        "properties": {
+          "confirm_new_password": {
+            "type": "string"
+          },
+          "new_password": {
+            "type": "string"
+          },
+          "old_password": {
+            "type": "string"
+          }
+        }
+      },
+      "ContactInfo": {
+        "type": "object",
+        "description": "Contact data of a user (docs/010-user-contacts): one row of `pii_contact`\n(migration 0006), 1:0..1 with `app_user`. All fields optional; whitespace-only\nnormalizes to NULL. The wire shape is shared by `GET /api/me`, `UserRow.contact`,\n`PUT /api/me` and the CSV import (docs/008).\n\nserde always serializes every key (null = NULL), so all fields are marked\n`required` in the schema — generated client types then match the wire shape\n(required-nullable, like `client/src/app/core/pure.ts::ContactInfo`).",
+        "required": [
+          "title_before",
+          "first_name",
+          "middle_name",
+          "last_name",
+          "title_after",
+          "email",
+          "phone"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "first_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "middle_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title_after": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title_before": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateUserRequest": {
+        "type": "object",
+        "description": "One item of the `POST /api/users` list body (docs/008-csv-import, extended by\ndocs/010-user-contacts with the optional `contact`): every created user is\n`type = 'competition_official'` (`admin` is seed-only, manual SQL) in state\n`pending_activation` with a fresh activation token; pos roles are assigned separately\nvia PUT /api/role-mapping. `deny_unknown_fields`: the old single-create `type`\nfield is rejected (422), not silently ignored.",
+        "required": [
+          "username"
+        ],
+        "properties": {
+          "contact": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContactInfo",
+                "description": "Optional contact data, inserted into `pii_contact` in the same transaction."
+              }
+            ]
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreatedUserResponse": {
+        "type": "object",
+        "description": "One created user: the `UserRow` fields plus the fresh activation token.",
+        "required": [
+          "id",
+          "username",
+          "state",
+          "type",
+          "created_by",
+          "roles",
+          "contact",
+          "activation_token"
+        ],
+        "properties": {
+          "activation_token": {
+            "type": "string",
+            "description": "Single-use activation token; handed to the user out-of-band (no email yet).",
+            "example": "6adc4ee9-1871-42b7-818b-72fe593b0efc"
+          },
+          "contact": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContactInfo",
+                "description": "Contact data (docs/010), null when the created user has none."
+              }
+            ]
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleAssignmentResponse"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/UserState"
+          },
+          "type": {
+            "$ref": "#/components/schemas/UserType"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "DocumentDelete": {
+        "type": "object",
+        "description": "DELETE body identifying the document to remove (part/type/ext + is_hungarian).",
+        "required": [
+          "document_part",
+          "document_type",
+          "document_ext",
+          "is_hungarian"
+        ],
+        "properties": {
+          "document_ext": {
+            "type": "string"
+          },
+          "document_part": {
+            "type": "string"
+          },
+          "document_type": {
+            "type": "string"
+          },
+          "is_hungarian": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DocumentRow": {
+        "type": "object",
+        "description": "One submitted document row; `updated_on` is a formatted timestamp (`fmt_ts`).",
+        "required": [
+          "pos_code",
+          "round_code",
+          "category_code",
+          "document_part",
+          "document_type",
+          "document_ext",
+          "is_hungarian",
+          "original_name",
+          "updated_on"
+        ],
+        "properties": {
+          "category_code": {
+            "type": "string"
+          },
+          "document_ext": {
+            "type": "string"
+          },
+          "document_part": {
+            "type": "string"
+          },
+          "document_type": {
+            "type": "string"
+          },
+          "is_hungarian": {
+            "type": "boolean"
+          },
+          "original_name": {
+            "type": "string"
+          },
+          "pos_code": {
+            "type": "string"
+          },
+          "round_code": {
+            "type": "string"
+          },
+          "updated_on": {
+            "type": "string"
+          }
+        }
+      },
+      "ErrorBody": {
+        "type": "object",
+        "description": "JSON body of every error response (ADR-003): `{\"code\": \"...\", \"message\": \"...\"}`.\nBulk endpoints add `errors` (per-row detail) on 422 `validation_failed`.",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stable machine-readable key, one per status class; never renamed once shipped."
+          },
+          "errors": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RowError"
+            },
+            "description": "Per-row errors of a rejected bulk request (422 only)."
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable fallback text (English); clients may localize via `code` (i18n)."
+          }
+        }
+      },
+      "HealthResponse": {
+        "type": "object",
+        "description": "API + database health and build identification (docs/005-build-identification).",
+        "required": [
+          "status",
+          "version",
+          "git",
+          "built",
+          "build"
+        ],
+        "properties": {
+          "build": {
+            "type": "string",
+            "description": "Full build identifier: `{git}-{built}` (docs/005-build-identification/)."
+          },
+          "built": {
+            "type": "string",
+            "description": "UTC build time as YYYYMMDDHHMM (`build.rs`); \"dev\" if the env var was not set."
+          },
+          "git": {
+            "type": "string",
+            "description": "`git describe --tags --always --dirty` at build time (`build.rs`); \"unknown\" without\ngit metadata, \"dev\" if the env var was not set at compile time."
+          },
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string",
+            "description": "`CARGO_PKG_VERSION`."
+          }
+        }
+      },
+      "LeaderEntryRequest": {
+        "type": "object",
+        "description": "One author-leader entry of a pos role mapping.",
+        "required": [
+          "user_id",
+          "categories"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "user_id": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "LeaderEntryResponse": {
+        "type": "object",
+        "description": "One author-leader entry of a pos role-mapping response.",
+        "required": [
+          "user_id",
+          "username",
+          "categories"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "user_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": [
+          "username",
+          "password_hash"
+        ],
+        "properties": {
+          "password_hash": {
+            "type": "string",
+            "description": "Plaintext password sent by the client (field name kept for client compatibility)."
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "LoginResponse": {
+        "type": "object",
+        "description": "Logged-in username (POST /api/login).",
+        "required": [
+          "username"
+        ],
+        "properties": {
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "MeResponse": {
+        "type": "object",
+        "description": "Currently logged-in user (GET /api/me; docs/009 auth bar, docs/010 contact).",
+        "required": [
+          "id",
+          "username",
+          "type",
+          "roles",
+          "contact"
+        ],
+        "properties": {
+          "contact": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContactInfo",
+                "description": "Contact data (pii_contact, migration 0006, docs/010); null when the user has none."
+              }
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleAssignment"
+            },
+            "description": "Role assignments of the logged-in user (client route guards check `administrator`)."
+          },
+          "type": {
+            "$ref": "#/components/schemas/UserType",
+            "description": "Creation context of the user; client route guards check `admin`."
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "PodkladyResponse": {
+        "type": "object",
+        "description": "Submission-status header of the podklady page; `termin` is the formatted deadline\n(`D.M.YYYY` or `D.M.YYYY - D.M.YYYY`, empty without a prc row).",
+        "required": [
+          "title",
+          "round_label",
+          "category_code",
+          "termin"
+        ],
+        "properties": {
+          "category_code": {
+            "type": "string"
+          },
+          "round_label": {
+            "type": "string"
+          },
+          "termin": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "PosGroup": {
+        "type": "object",
+        "description": "One pos group of the grid: its category rows.",
+        "required": [
+          "pos_code",
+          "categories"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryRow"
+            }
+          },
+          "pos_code": {
+            "type": "string"
+          }
+        }
+      },
+      "Role": {
+        "type": "string",
+        "description": "Hardcoded role enum (ADR-004), stored as `role_code` text in `app_user_role`.\n`role` is a reserved word in PostgreSQL, so there is no role lookup table —\nthe CHECK constraint in migration 0004 mirrors these values.",
+        "enum": [
+          "administrator",
+          "chairman",
+          "author_leader"
+        ]
+      },
+      "RoleAssignment": {
+        "type": "object",
+        "description": "One row of `app_user_role`: a role with its pos scope (`''` = global, administrator).",
+        "required": [
+          "role",
+          "pos_code",
+          "categories"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Categories the user leads under this role (author_leader only; `[]` otherwise).\nSerialized in `GET /api/me` for the auth-bar display (docs/009)."
+          },
+          "pos_code": {
+            "type": "string",
+            "description": "`''` = global scope (administrator); otherwise a pos code."
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        }
+      },
+      "RoleAssignmentResponse": {
+        "type": "object",
+        "required": [
+          "role",
+          "pos_code",
+          "categories"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Author-leader categories (empty for other roles)."
+          },
+          "pos_code": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        }
+      },
+      "RoleMappingEntryRequest": {
+        "type": "object",
+        "description": "One pos entry of the whole-mapping body of `PUT /api/role-mapping`.",
+        "required": [
+          "pos_code",
+          "leaders"
+        ],
+        "properties": {
+          "chairman": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "User id of the pos chairman, or null for none."
+          },
+          "leaders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeaderEntryRequest"
+            }
+          },
+          "pos_code": {
+            "type": "string"
+          }
+        }
+      },
+      "RoleMappingEntryResponse": {
+        "type": "object",
+        "description": "One pos entry of the role-mapping response.",
+        "required": [
+          "pos_code",
+          "chairman",
+          "leaders"
+        ],
+        "properties": {
+          "chairman": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UserRef"
+              }
+            ]
+          },
+          "leaders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeaderEntryResponse"
+            }
+          },
+          "pos_code": {
+            "type": "string"
+          }
+        }
+      },
+      "RoleMappingRequest": {
+        "type": "object",
+        "description": "Body of `PUT /api/role-mapping`: the COMPLETE desired mapping of ALL poses\n(RFC 9110 PUT replace semantics on the collection — poses not listed are emptied).\nApplied in a single transaction.",
+        "required": [
+          "poses"
+        ],
+        "properties": {
+          "poses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleMappingEntryRequest"
+            }
+          }
+        }
+      },
+      "RoleMappingResponse": {
+        "type": "object",
+        "description": "Complete role mapping of all poses (PUT /api/role-mapping response).",
+        "required": [
+          "poses"
+        ],
+        "properties": {
+          "poses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleMappingEntryResponse"
+            }
+          }
+        }
+      },
+      "RoundInfoResponse": {
+        "type": "object",
+        "description": "One submission-info row; `received_on`/`distributed_on` are `D.M.YYYY` strings\n(`util::fmt_date`), `updated_on` a formatted timestamp (`util::fmt_ts`).",
+        "required": [
+          "pos_code",
+          "round_code",
+          "category_code",
+          "received_on",
+          "distributed_on",
+          "updated_on"
+        ],
+        "properties": {
+          "category_code": {
+            "type": "string"
+          },
+          "distributed_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pos_code": {
+            "type": "string"
+          },
+          "received_on": {
+            "type": "string"
+          },
+          "round_code": {
+            "type": "string"
+          },
+          "updated_on": {
+            "type": "string"
+          }
+        }
+      },
+      "RoundInfoRow": {
+        "type": "object",
+        "description": "Round-info list row; date fields are `D.M.YYYY` (`fmt_date`) except `updated_on`\n(`fmt_ts`); submission fields are null when no submission-info row exists.",
+        "required": [
+          "round_code",
+          "category_code",
+          "starts_on",
+          "ends_on",
+          "received_on",
+          "distributed_on",
+          "updated_on"
+        ],
+        "properties": {
+          "category_code": {
+            "type": "string"
+          },
+          "distributed_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ends_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "received_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "round_code": {
+            "type": "string"
+          },
+          "starts_on": {
+            "type": "string"
+          },
+          "updated_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "RoundInfoUpdate": {
+        "type": "object",
+        "description": "POST body of the round-info update: dates are ISO `YYYY-MM-DD` (parsed as\n`NaiveDate`); `distributed_on` null clears the field.",
+        "required": [
+          "received_on",
+          "distributed_on"
+        ],
+        "properties": {
+          "distributed_on": {
+            "type": "string",
+            "example": "2027-02-01"
+          },
+          "received_on": {
+            "type": "string",
+            "example": "2027-01-15"
+          }
+        }
+      },
+      "RowError": {
+        "type": "object",
+        "description": "One per-row validation error of a bulk request (422 `validation_failed` bodies carry\nan `errors` array of these, docs/008-csv-import).",
+        "required": [
+          "row",
+          "field",
+          "message"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "row": {
+            "type": "integer",
+            "description": "1-based row number in the submitted list/file.",
+            "minimum": 0
+          }
+        }
+      },
+      "SubmitResponse": {
+        "type": "object",
+        "description": "Names of the saved documents (POST submit, 201).",
+        "required": [
+          "saved"
+        ],
+        "properties": {
+          "saved": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "TerminovnikResponse": {
+        "type": "object",
+        "description": "Calendar grid with unresolved enum codes (GET /api/terminovnik).",
+        "required": [
+          "groups"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosGroup"
+            }
+          }
+        }
+      },
+      "TimelineEntry": {
+        "type": "object",
+        "description": "One pos_round_category row with ISO `YYYY-MM-DD` dates; bucketing is done client-side.",
+        "required": [
+          "pos_code",
+          "human_code",
+          "round_code",
+          "round_label",
+          "category_code",
+          "starts_on",
+          "ends_on",
+          "is_do",
+          "received_on",
+          "distributed_on"
+        ],
+        "properties": {
+          "category_code": {
+            "type": "string"
+          },
+          "distributed_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ends_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "human_code": {
+            "type": "string"
+          },
+          "is_do": {
+            "type": "boolean"
+          },
+          "pos_code": {
+            "type": "string"
+          },
+          "received_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "round_code": {
+            "type": "string"
+          },
+          "round_label": {
+            "type": "string"
+          },
+          "starts_on": {
+            "type": "string"
+          }
+        }
+      },
+      "UpdateMeRequest": {
+        "type": "object",
+        "required": [
+          "username"
+        ],
+        "properties": {
+          "contact": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContactInfo",
+                "description": "New contact data; `null` (or all fields empty) deletes the pii_contact row (docs/010)."
+              }
+            ]
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UserRef": {
+        "type": "object",
+        "description": "Lightweight user reference (id + username) inside role-mapping responses.",
+        "required": [
+          "id",
+          "username"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "UserRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "state",
+          "type",
+          "created_by",
+          "roles",
+          "contact"
+        ],
+        "properties": {
+          "contact": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContactInfo",
+                "description": "Contact data (pii_contact, docs/010); read-only here — users edit it via /api/me."
+              }
+            ]
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Username of the creating administrator (null for the seeded admin)."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleAssignmentResponse"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/UserState"
+          },
+          "type": {
+            "$ref": "#/components/schemas/UserType",
+            "description": "Creation context (`admin` / `competition_official`); wire field is `type`."
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "UserState": {
+        "type": "string",
+        "description": "User lifecycle state (docs/007-user-mgmt), stored as `state` text with CHECK in\n`app_user` (migration 0005). Same pattern as `Role`: hardcoded enum, no PG enum type.\nOnly `Active` users may log in or hold a session.",
+        "enum": [
+          "initial",
+          "pending_activation",
+          "active",
+          "disabled",
+          "removed"
+        ]
+      },
+      "UserType": {
+        "type": "string",
+        "description": "Creation context of an `app_user` (docs/007-user-mgmt), stored as `type` text with CHECK in\n`app_user` (migration 0005); wire field is `type`. `Admin` is seed-only (manual SQL) — the\nAPI only ever creates `competition_official` users. Extensible (e.g. a future 'secretary').",
+        "enum": [
+          "admin",
+          "competition_official"
+        ]
+      }
+    }
+  }
+}

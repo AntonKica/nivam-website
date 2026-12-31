@@ -112,7 +112,10 @@ cd api
 cargo build                     # add --release for server (CARGO_TARGET_DIR on server)
 cargo fmt --check               # or cargo fmt to apply
 cargo clippy --all-targets -- -D warnings
-cargo test                      # or from repo root: make test-api (sets DATABASE_URL)
+cargo test                      # or from repo root: make test-api (sets DATABASE_URL);
+                                #   includes the openapi_snapshot freshness test (docs/011)
+UPDATE_OPENAPI=1 cargo test openapi_snapshot   # refresh api/openapi.json after utoipa
+                                #   annotation changes (or: make api-contract)
 
 # database (from repo root; DATABASE_URL default in Makefile)
 make db-setup                   # clean + migrate + seed (destructive)

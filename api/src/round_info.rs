@@ -29,6 +29,7 @@ pub struct RoundInfoResponse {
     round_code: String,
     category_code: String,
     received_on: String,
+    #[schema(required)]
     distributed_on: Option<String>,
     updated_on: String,
 }
@@ -40,9 +41,13 @@ pub struct RoundInfoRow {
     round_code: String,
     category_code: String,
     starts_on: String,
+    #[schema(required)]
     ends_on: Option<String>,
+    #[schema(required)]
     received_on: Option<String>,
+    #[schema(required)]
     distributed_on: Option<String>,
+    #[schema(required)]
     updated_on: Option<String>,
 }
 

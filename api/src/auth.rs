@@ -418,6 +418,7 @@ pub struct MeResponse {
     /// Role assignments of the logged-in user (client route guards check `administrator`).
     roles: Vec<RoleAssignment>,
     /// Contact data (pii_contact, migration 0006, docs/010); null when the user has none.
+    #[schema(required)]
     contact: Option<crate::users::ContactInfo>,
 }
 

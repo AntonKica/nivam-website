@@ -226,3 +226,32 @@ pub fn build_app(state: AppState) -> Router {
         ))
         .with_state(state)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::ApiDoc;
+    use utoipa::OpenApi;
+
+    /// Committed OpenAPI snapshot, consumed by the client type codegen (docs/011,
+    /// `client/scripts/gen-api.mjs`). After changing utoipa annotations, refresh it with
+    /// `UPDATE_OPENAPI=1 cargo test openapi_snapshot` (or `make api-contract`); without
+    /// the env var the test fails when the committed file is stale. No DB needed.
+    #[test]
+    fn openapi_snapshot() {
+        let actual = format!(
+            "{}\n",
+            serde_json::to_string_pretty(&ApiDoc::openapi()).unwrap()
+        );
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/openapi.json");
+        if std::env::var_os("UPDATE_OPENAPI").is_some() {
+            std::fs::write(path, &actual).unwrap();
+            return;
+        }
+        let expected = std::fs::read_to_string(path)
+            .expect("api/openapi.json missing — run UPDATE_OPENAPI=1 cargo test openapi_snapshot");
+        assert_eq!(
+            expected, actual,
+            "api/openapi.json is stale — run UPDATE_OPENAPI=1 cargo test openapi_snapshot"
+        );
+    }
+}

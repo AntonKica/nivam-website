@@ -45,7 +45,9 @@ pub struct Cell {
     round_code: String,
     text: String,
     href: String,
+    #[schema(required)]
     received_on: Option<String>,
+    #[schema(required)]
     distributed_on: Option<String>,
 }
 
