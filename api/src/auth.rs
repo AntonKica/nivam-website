@@ -22,6 +22,7 @@ pub struct LoginRequest {
     password_hash: String,
 }
 
+/// Logged-in username (POST /api/login).
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct LoginResponse {
     username: String,
@@ -406,6 +407,7 @@ where
     }
 }
 
+/// Currently logged-in user (GET /api/me; docs/009 auth bar, docs/010 contact).
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct MeResponse {
     id: i32,
@@ -547,6 +549,8 @@ pub async fn update_me(
     }))
 }
 
+/// POST /api/me/password body (docs/009): old password + new password + confirmation;
+/// 204 invalidates all sessions via the cookie fingerprint.
 #[derive(Deserialize, utoipa::ToSchema)]
 pub struct ChangePasswordRequest {
     old_password: String,

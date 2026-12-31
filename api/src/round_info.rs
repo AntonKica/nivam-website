@@ -11,6 +11,8 @@ use crate::error::{ApiError, ApiJson, ErrorBody};
 use crate::terminovnik::Submission;
 use crate::util::{fmt_date, fmt_ts};
 
+/// POST body of the round-info update: dates are ISO `YYYY-MM-DD` (parsed as
+/// `NaiveDate`); `distributed_on` null clears the field.
 #[derive(Deserialize, utoipa::ToSchema)]
 pub struct RoundInfoUpdate {
     #[schema(value_type = String, example = "2027-01-15")]
@@ -19,6 +21,8 @@ pub struct RoundInfoUpdate {
     distributed_on: Option<NaiveDate>,
 }
 
+/// One submission-info row; `received_on`/`distributed_on` are `D.M.YYYY` strings
+/// (`util::fmt_date`), `updated_on` a formatted timestamp (`util::fmt_ts`).
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct RoundInfoResponse {
     pos_code: String,
@@ -29,6 +33,8 @@ pub struct RoundInfoResponse {
     updated_on: String,
 }
 
+/// Round-info list row; date fields are `D.M.YYYY` (`fmt_date`) except `updated_on`
+/// (`fmt_ts`); submission fields are null when no submission-info row exists.
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct RoundInfoRow {
     round_code: String,

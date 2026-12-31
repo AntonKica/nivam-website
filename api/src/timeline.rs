@@ -6,6 +6,7 @@ use crate::app::AppState;
 use crate::error::{ApiError, ErrorBody};
 use crate::util::capitalize;
 
+/// One pos_round_category row with ISO `YYYY-MM-DD` dates; bucketing is done client-side.
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct TimelineEntry {
     pos_code: String,

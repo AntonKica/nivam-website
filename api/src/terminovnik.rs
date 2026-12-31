@@ -38,6 +38,8 @@ pub struct Submission {
     pub updated_on: chrono::NaiveDateTime,
 }
 
+/// One round cell of the calendar grid; `received_on`/`distributed_on` are `D.M.YYYY`
+/// (`fmt_date`) or null.
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct Cell {
     round_code: String,
@@ -47,18 +49,21 @@ pub struct Cell {
     distributed_on: Option<String>,
 }
 
+/// One category row of the grid: its cells per round.
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct CategoryRow {
     category_code: String,
     cells: Vec<Cell>,
 }
 
+/// One pos group of the grid: its category rows.
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct PosGroup {
     pos_code: String,
     categories: Vec<CategoryRow>,
 }
 
+/// Calendar grid with unresolved enum codes (GET /api/terminovnik).
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct TerminovnikResponse {
     groups: Vec<PosGroup>,

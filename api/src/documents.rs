@@ -40,6 +40,7 @@ struct SubmitMeta {
     is_hungarian: bool,
 }
 
+/// One submitted document row; `updated_on` is a formatted timestamp (`fmt_ts`).
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct DocumentRow {
     pos_code: String,
@@ -82,11 +83,13 @@ impl From<DocumentRowDb> for DocumentRow {
     }
 }
 
+/// Names of the saved documents (POST submit, 201).
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct SubmitResponse {
     saved: Vec<String>,
 }
 
+/// DELETE body identifying the document to remove (part/type/ext + is_hungarian).
 #[derive(Deserialize, utoipa::ToSchema)]
 pub struct DocumentDelete {
     document_part: String,

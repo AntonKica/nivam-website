@@ -200,6 +200,7 @@ pub struct ActivationTokenResponse {
     activation_token: Uuid,
 }
 
+/// Result of the anonymous activation-token check (GET/POST /api/activation/{token}).
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct ActivationInfo {
     username: String,
@@ -530,12 +531,14 @@ pub struct RoleMappingRequest {
     poses: Vec<RoleMappingEntryRequest>,
 }
 
+/// Lightweight user reference (id + username) inside role-mapping responses.
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct UserRef {
     id: i32,
     username: String,
 }
 
+/// One author-leader entry of a pos role-mapping response.
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct LeaderEntryResponse {
     user_id: i32,
@@ -543,6 +546,7 @@ pub struct LeaderEntryResponse {
     categories: Vec<String>,
 }
 
+/// One pos entry of the role-mapping response.
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct RoleMappingEntryResponse {
     pos_code: String,
@@ -550,6 +554,7 @@ pub struct RoleMappingEntryResponse {
     leaders: Vec<LeaderEntryResponse>,
 }
 
+/// Complete role mapping of all poses (PUT /api/role-mapping response).
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct RoleMappingResponse {
     poses: Vec<RoleMappingEntryResponse>,

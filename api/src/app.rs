@@ -51,6 +51,7 @@ impl FromRef<AppState> for Key {
     }
 }
 
+/// API + database health and build identification (docs/005-build-identification).
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct HealthResponse {
     status: &'static str,

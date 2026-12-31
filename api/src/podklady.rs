@@ -9,6 +9,8 @@ use crate::error::{ApiError, ErrorBody};
 use crate::terminovnik::{Pos, Prc};
 use crate::util::{capitalize, fmt_date};
 
+/// Submission-status header of the podklady page; `termin` is the formatted deadline
+/// (`D.M.YYYY` or `D.M.YYYY - D.M.YYYY`, empty without a prc row).
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct PodkladyResponse {
     title: String,
