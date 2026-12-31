@@ -264,6 +264,12 @@ resolve → implement → verify → approve → merge → next task.
   else `active_model` from `$VIBE_HOME/config.toml` (default `~/.vibe/config.toml`), then map
   that alias to the actual model via the `name` field of the matching `[[models]]` entry
   (alias ≠ name, e.g. `mistral-large` → `mistral-large-4-0`).
+- **Cross-check before committing**: the config file can be stale relative to the running
+  session (e.g. model switched mid-session). Verify the resolved model against the session's
+  actual model name (stated in the agent's system prompt); on mismatch, the session model
+  wins — do not commit with a footer that names a different model than the one that ran.
+  (Lesson from feat/011: footers initially recorded `mistral-large-4-0` while the session
+  ran `mistral-5-flash`; fixed by rewording.)
 
 ## 8. Deploy
 
