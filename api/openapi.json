@@ -2435,6 +2435,7 @@
         "description": "One pos entry of the whole-mapping body of `PUT /api/role-mapping`.",
         "required": [
           "pos_code",
+          "chairman",
           "leaders"
         ],
         "properties": {
@@ -2444,7 +2445,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "User id of the pos chairman, or null for none."
+            "description": "User id of the pos chairman, or null for none. Marked required in the schema:\nthe client contract always sends the key (null = none), even though serde\nwould accept a missing key."
           },
           "leaders": {
             "type": "array",
@@ -2604,7 +2605,8 @@
         "type": "object",
         "description": "POST body of the round-info update: dates are ISO `YYYY-MM-DD` (parsed as\n`NaiveDate`); `distributed_on` null clears the field.",
         "required": [
-          "received_on"
+          "received_on",
+          "distributed_on"
         ],
         "properties": {
           "distributed_on": {
@@ -2613,6 +2615,7 @@
               "null"
             ],
             "format": "date",
+            "description": "Marked required in the schema: the client contract always sends the key\n(null clears the field), even though serde would accept a missing key.",
             "example": "2027-02-01"
           },
           "received_on": {

@@ -17,7 +17,9 @@ use crate::util::{fmt_date, fmt_ts};
 pub struct RoundInfoUpdate {
     #[schema(example = "2027-01-15")]
     received_on: NaiveDate,
-    #[schema(example = "2027-02-01")]
+    /// Marked required in the schema: the client contract always sends the key
+    /// (null clears the field), even though serde would accept a missing key.
+    #[schema(required, example = "2027-02-01")]
     distributed_on: Option<NaiveDate>,
 }
 

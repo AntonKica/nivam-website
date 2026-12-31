@@ -533,7 +533,10 @@ pub struct LeaderEntryRequest {
 #[derive(Deserialize, utoipa::ToSchema)]
 pub struct RoleMappingEntryRequest {
     pos_code: String,
-    /// User id of the pos chairman, or null for none.
+    /// User id of the pos chairman, or null for none. Marked required in the schema:
+    /// the client contract always sends the key (null = none), even though serde
+    /// would accept a missing key.
+    #[schema(required)]
     chairman: Option<i32>,
     leaders: Vec<LeaderEntryRequest>,
 }
