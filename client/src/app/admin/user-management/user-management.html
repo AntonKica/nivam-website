@@ -92,12 +92,12 @@
         </tr>
       </thead>
       <tbody>
-        @for (r of rows; track $index) {
+        @for (r of rows; track $index; let i = $index) {
           <tr>
             <td>
               <input
-                [(ngModel)]="rows[$index].username"
-                name="row-{{ $index }}"
+                [(ngModel)]="r.username"
+                name="row-{{ i }}"
                 placeholder="Prihlasovacie meno"
                 [disabled]="busy()"
               />
@@ -105,8 +105,8 @@
             @for (f of contactFields; track f) {
               <td>
                 <input
-                  [(ngModel)]="rows[$index].contact![f]"
-                  [name]="'row-' + $index + '-' + f"
+                  [(ngModel)]="r.contact![f]"
+                  [name]="'row-' + i + '-' + f"
                   [placeholder]="contactFieldLabel[f]"
                   [disabled]="busy()"
                 />
