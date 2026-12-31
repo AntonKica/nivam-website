@@ -73,7 +73,13 @@ document submissions, timelines.
 - Typed API client for all `/api` routes: `client/src/app/core/api.service.ts`
   (`HttpClient`, provided via `provideHttpClient(withFetch())` in `app.config.ts`)
   with wire types in `api.models.ts` and pure wire-format helpers in `api-wire.ts`
-  (re-exported by the service). `ng serve` proxies `/api` → `127.0.0.1:3000` via
+  (re-exported by the service). Wire types are GENERATED from the committed OpenAPI
+  snapshot `api/openapi.json` by `@hey-api/openapi-ts` (docs/011, ADR-005):
+  `src/app/core/api.gen/` is generated (do not edit; `npm run gen:api`), and
+  `api.models.ts` is the thin alias/adaptor layer over it — after changing utoipa
+  annotations run `UPDATE_OPENAPI=1 cargo test openapi_snapshot` then `npm run gen:api`
+  (or `make api-contract`); `npm run check:api` and the `openapi_snapshot` test fail
+  when either side is stale. `ng serve` proxies `/api` → `127.0.0.1:3000` via
   `client/proxy.conf.json`. Pages are routed standalone components in
   `client/src/app/<page>/` (view-model logic in pure sibling modules + vitest specs;
   routes in `app.routes.ts`).
@@ -135,6 +141,8 @@ npm start                       # ng serve (proxies /api -> 127.0.0.1:3000 via p
 npm run build                   # Angular build -> client/dist-ng/browser (nginx web root)
 npm test                        # vitest: src/**/*.spec.ts
 npm run format:check            # prettier check (src/ only)
+npm run gen:api                 # regenerate src/app/core/api.gen/ from ../api/openapi.json (docs/011)
+npm run check:api               # fail when src/app/core/api.gen/ is stale vs ../api/openapi.json
 ```
 
 API env vars (all optional, defaults in `api/src/main.rs` `main()`):
@@ -206,7 +214,8 @@ Per task:
    before approval.
 5. **Implement** — code, tests, and docs in the same commit(s), atomic per category (§7).
 6. **Verify** — before every commit: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
-   `make test-api` for api changes; `npm test`, `npm run build`, `npm run format:check` for
+   `make test-api` for api changes (includes the `openapi_snapshot` freshness test);
+   `npm test`, `npm run build`, `npm run format:check`, `npm run check:api` for
    client changes.
 7. **Approve & merge** — user approves; rebase the branch onto the latest `main`
    (keeps history linear; every branch commit is buildable on its own per §7, so the

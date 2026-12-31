@@ -13,7 +13,9 @@
     "pretest": "node scripts/gen-version.mjs",
     "test": "vitest run",
     "format": "prettier --write \"src/**/*\"",
-    "format:check": "prettier --check \"src/**/*\""
+    "format:check": "prettier --check \"src/**/*\"",
+    "gen:api": "node scripts/gen-api.mjs",
+    "check:api": "node scripts/gen-api.mjs --check"
   },
   "dependencies": {
     "@angular/common": "^22.3.0",
@@ -29,6 +31,7 @@
     "@angular/build": "^22.3.2",
     "@angular/cli": "^22.3.2",
     "@angular/compiler-cli": "^22.3.0",
+    "@hey-api/openapi-ts": "0.99.0",
     "jsdom": "^31.0.0",
     "prettier": "^3.10.3",
     "typescript": "~6.0.2",

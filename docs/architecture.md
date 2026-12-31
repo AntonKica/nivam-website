@@ -47,7 +47,7 @@ ADR-003 `{"code","message"}` bodies, success is a plain payload — 201 only for
 | Component | Tech | Role |
 |---|---|---|
 | `api/` | axum 0.8 lib+bin (ADR-002), sqlx compile-time-checked SQL (ADR-001), utoipa + Swagger UI | REST API on `API_BIND` (default `127.0.0.1:3000`) |
-| `client/` | Angular 22 app (`src/`) → `client/dist-ng/browser` | SPA served by nginx |
+| `client/` | Angular 22 app (`src/`) → `client/dist-ng/browser`; wire types generated from `api/openapi.json` via `@hey-api/openapi-ts` (docs/011, ADR-005) | SPA served by nginx |
 | PostgreSQL | localhost only | all relational data (`docs/schema.md`) |
 | `DOCUMENT_DIR` | filesystem, e.g. `/srv/nivam/data/test` | uploaded competition documents, layout `{pos}/{round}/{category}/{filename}` |
 | nginx | reverse proxy + static root + TLS (certbot) | see `docs/setup-test-server.md` |
@@ -70,7 +70,7 @@ Direct crates of `nivam-api` (`api/Cargo.toml`; exact versions in `api/Cargo.loc
 | `serde` / `serde_json` | 1, `derive` / 1 | (de)serialization; multipart metadata parsing |
 | `chrono` + `chrono-tz` | 0.4 (`unstable-locales`, `serde`) + 0.10 | date/time math + Europe/Bratislava display (`util.rs`) |
 | `tracing` + `tracing-subscriber` | 0.1 + 0.3 (`env-filter`) | logging (`logging.rs`, backlog item 2) |
-| `utoipa` + `utoipa-swagger-ui` | 5 (`axum_extras`) + 9 (`axum`) | OpenAPI annotations + Swagger UI (`app.rs::ApiDoc`) |
+| `utoipa` + `utoipa-swagger-ui` | 5 (`axum_extras`, `chrono`) + 9 (`axum`) | OpenAPI annotations + Swagger UI (`app.rs::ApiDoc`); committed snapshot `api/openapi.json` guarded by the `openapi_snapshot` test (docs/011) |
 
 dev-dependencies (`sqlx` `migrate` for `#[sqlx::test]`, `tower` `util` for `oneshot`,
 `tempfile`) are excluded from release builds.

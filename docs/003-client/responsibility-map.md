@@ -13,7 +13,8 @@ removed app (provenance of the ported behavior).
 | File | Responsibility |
 |---|---|
 | `pure.ts` | DOM-free logic (filename regex/parsing, validation, name generation, date formatting, timeline bucketing); guarded by `pure.spec.ts` |
-| `api.models.ts` | wire types for every `/api` route, mirroring the serde structs in `api/src/*.rs`; shapes shared with `pure.ts` extend its interfaces |
+| `api.gen/` | GENERATED wire types (docs/011, ADR-005): `@hey-api/openapi-ts` (config `client/openapi-ts.config.ts`) from the committed snapshot `api/openapi.json`; do not edit — `npm run gen:api` regenerates, `npm run check:api` verifies freshness |
+| `api.models.ts` | thin alias/adaptor layer over `api.gen/` (re-exports + renamed aliases); shapes without an OpenAPI schema stay hand-written here (enum lookup rows, `SubmitMeta`, `UserAction`); shapes shared with `pure.ts` extend its interfaces |
 | `api.service.ts` | `ApiService` (`providedIn: 'root'`, `HttpClient`) — one typed method per endpoint in `api/src/app.rs::build_app`; relative `/api` URLs, path params URI-encoded; session cookie sent automatically (same origin); re-exports the pure helpers |
 | `api-wire.ts` | pure, Angular-free wire helpers: `buildSubmitFormData` (multipart: one `files` field per entry + single `metadata` JSON array with `file_index`) and `apiErrorMessage` (`status + ' ' + message` from the ADR-003 JSON error body); guarded by `api-wire.spec.ts` |
 | `auth-bar.*` | global auth bar rendered once in `app.html` (docs/009 (e)): login status + konto/odhlásiť sa links + type/role labels; pure label helpers in `pure.ts` (`typeLabel`/`roleLabel`/`roleText`) |
