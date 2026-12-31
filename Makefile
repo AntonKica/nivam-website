@@ -2,7 +2,7 @@ DATABASE_URL := postgres://nivam_website_user@localhost/nivam_website_local
 MIGRATIONS := api/migrations
 PSQL := psql "$(DATABASE_URL)" -v ON_ERROR_STOP=1
 
-.PHONY: db-setup db-migrate db-revert db-seed db-clean api api-watch client
+.PHONY: db-setup db-migrate db-revert db-seed db-clean api api-watch client api-contract api-contract-check
 
 db-setup:
 	$(MAKE) db-clean db-migrate db-seed
@@ -49,3 +49,14 @@ db-create-test:
 # Characterization tests: run with DATABASE_URL set; each test gets its own migrated DB.
 test-api:
 	cd api && DATABASE_URL=$(DATABASE_URL) cargo test
+
+# OpenAPI contract (docs/011, ADR-005): refresh the committed spec snapshot and
+# regenerate the client wire types after utoipa annotation changes.
+api-contract:
+	cd api && UPDATE_OPENAPI=1 cargo test openapi_snapshot
+	cd client && npm run gen:api
+
+# Fail when the committed snapshot or the generated client types are stale.
+api-contract-check:
+	cd api && cargo test openapi_snapshot
+	cd client && npm run check:api

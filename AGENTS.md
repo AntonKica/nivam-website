@@ -131,6 +131,8 @@ make db-revert                  # revert last migration
 make db-clean                   # drop schema public cascade
 make db-create-test             # one-time: grant CREATEDB to the DATABASE_URL user (needed by #[sqlx::test])
 make test-api                   # characterization tests; each test gets a fresh migrated DB
+make api-contract               # refresh api/openapi.json + regenerate client wire types (docs/011)
+make api-contract-check         # fail when the snapshot / generated types are stale
 
 # run
 make api                        # cargo run, DATABASE_URL + DOCUMENT_DIR set
