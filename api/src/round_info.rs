@@ -15,9 +15,9 @@ use crate::util::{fmt_date, fmt_ts};
 /// `NaiveDate`); `distributed_on` null clears the field.
 #[derive(Deserialize, utoipa::ToSchema)]
 pub struct RoundInfoUpdate {
-    #[schema(value_type = String, example = "2027-01-15")]
+    #[schema(example = "2027-01-15")]
     received_on: NaiveDate,
-    #[schema(value_type = String, example = "2027-02-01")]
+    #[schema(example = "2027-02-01")]
     distributed_on: Option<NaiveDate>,
 }
 

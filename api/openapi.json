@@ -2604,16 +2604,20 @@
         "type": "object",
         "description": "POST body of the round-info update: dates are ISO `YYYY-MM-DD` (parsed as\n`NaiveDate`); `distributed_on` null clears the field.",
         "required": [
-          "received_on",
-          "distributed_on"
+          "received_on"
         ],
         "properties": {
           "distributed_on": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
             "example": "2027-02-01"
           },
           "received_on": {
             "type": "string",
+            "format": "date",
             "example": "2027-01-15"
           }
         }
